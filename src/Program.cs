@@ -668,6 +668,189 @@ namespace CoolTokenUsageRing
         }
     }
 
+    // ───────────────────────────── Live percentages ─────────────────────────────
+    // Turns the Claude Code status line on or off in ~/.claude/settings.json, so that Claude Code itself sends
+    // the real limits to this program (--statusline) after each reply. Only the "statusLine" key is touched:
+    // the rest of the file is kept as is, and a previous status line is put back when this is turned off.
+    static class Live
+    {
+        public static bool Demo; // screenshots: shown as on, nothing read
+        public static readonly string ClaudeSettings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
+        public static string Before { get { return Path.Combine(Settings.Dir, "statusline-before.json"); } }
+
+        // Where a top-level key is in the file; Next = start of the following key (-1 = last one)
+        class Spot { public int Open, Count, Key = -1, Val, End, Next = -1, Comma = -1; }
+
+        static Exception Bad(int i) { return new FormatException("not valid JSON near character " + (i + 1)); }
+        static int Ws(string t, int i) { while (i < t.Length && (t[i] == ' ' || t[i] == '\t' || t[i] == '\r' || t[i] == '\n')) i++; return i; }
+        static int Str(string t, int i)
+        {
+            if (i >= t.Length || t[i] != '"') throw Bad(i);
+            for (i++; i < t.Length; i++) { if (t[i] == '\\') i++; else if (t[i] == '"') return i + 1; else if (t[i] < ' ') break; }
+            throw Bad(i);
+        }
+        static readonly Regex Atom = new Regex(@"\G(?:true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)");
+        static int Val(string t, int i)
+        {
+            if (i >= t.Length) throw Bad(i);
+            if (t[i] == '"') return Str(t, i);
+            if (t[i] == '{') return Obj(t, i, null, null);
+            if (t[i] == '[')
+            {
+                i = Ws(t, i + 1); if (i < t.Length && t[i] == ']') return i + 1;
+                while (true)
+                {
+                    i = Ws(t, Val(t, i)); if (i >= t.Length) throw Bad(i);
+                    if (t[i] == ']') return i + 1;
+                    if (t[i] != ',') throw Bad(i);
+                    i = Ws(t, i + 1);
+                }
+            }
+            var m = Atom.Match(t, i); if (!m.Success) throw Bad(i);
+            return i + m.Length;
+        }
+        static int Obj(string t, int i, string key, Spot s)
+        {
+            if (i >= t.Length || t[i] != '{') throw Bad(i);
+            if (s != null) s.Open = i;
+            i = Ws(t, i + 1); if (i < t.Length && t[i] == '}') return i + 1;
+            int comma = -1; bool last = false;
+            while (true)
+            {
+                int k = i, ke = Str(t, i);
+                if (last) { s.Next = k; last = false; }
+                i = Ws(t, ke); if (i >= t.Length || t[i] != ':') throw Bad(i);
+                int v = Ws(t, i + 1), e = Val(t, v);
+                if (s != null)
+                {
+                    s.Count++;
+                    if (t.Substring(k + 1, ke - k - 2) == key) { s.Key = k; s.Val = v; s.End = e; s.Comma = comma; s.Next = -1; last = true; }
+                }
+                i = Ws(t, e); if (i >= t.Length) throw Bad(i);
+                if (t[i] == '}') return i + 1;
+                if (t[i] != ',') throw Bad(i);
+                comma = i; i = Ws(t, i + 1);
+            }
+        }
+        static Spot Find(string t)
+        {
+            var s = new Spot(); int e = Ws(t, Obj(t, Ws(t, 0), "statusLine", s));
+            if (e != t.Length) throw Bad(e);
+            return s;
+        }
+
+        static string Esc(string v) { return v.Replace("\\", "\\\\").Replace("\"", "\\\""); }
+
+        // Claude Code runs the command with Git Bash or PowerShell: a plain path works in both,
+        // any other path goes through "powershell -Command", which both understand
+        static string Command(string exe)
+        {
+            string p = exe.Replace('\\', '/');
+            if (p.All(c => char.IsLetterOrDigit(c) || "/:._-".IndexOf(c) >= 0)) return p + " --statusline";
+            if (p.IndexOfAny(new[] { '$', '`', '!' }) >= 0) throw new InvalidOperationException("move the program to a folder without $, ` or ! in its name");
+            return "powershell -NoProfile -Command \"& '" + p.Replace("'", "''") + "' --statusline\"";
+        }
+
+        static bool Ours(string value) { return value.Contains("--statusline") && value.IndexOf("CoolTokenUsageRing", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        static string Read(string file)
+        {
+            if (!File.Exists(file)) return "";
+            string t = File.ReadAllText(file, Encoding.UTF8);
+            return t.Trim().Length == 0 ? "" : t;
+        }
+
+        static void Write(string file, string text)
+        {
+            Find(text); // never write a broken file
+            bool exists = File.Exists(file), bom = false, link = false;
+            if (exists)
+            {
+                link = (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0;
+                using (var fs = File.OpenRead(file)) bom = fs.ReadByte() == 0xEF && fs.ReadByte() == 0xBB && fs.ReadByte() == 0xBF;
+            }
+            else Directory.CreateDirectory(Path.GetDirectoryName(file));
+            var enc = new UTF8Encoding(bom);
+            if (!exists || link) { File.WriteAllText(file, text, enc); return; }
+            string tmp = file + ".ring.tmp";
+            File.WriteAllText(tmp, text, enc);
+            try { File.Replace(tmp, file, null); } finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+
+        // Cached: this is read each time the settings page is drawn
+        static DateTime seen = DateTime.MaxValue; static bool on;
+        public static bool On
+        {
+            get
+            {
+                if (Demo) return true;
+                var mt = File.GetLastWriteTimeUtc(ClaudeSettings);
+                if (mt != seen) { on = IsOn(ClaudeSettings, Application.ExecutablePath); seen = mt; }
+                return on;
+            }
+        }
+
+        public static bool IsOn(string file, string exe)
+        {
+            try
+            {
+                string t = Read(file); if (t.Length == 0) return false;
+                var s = Find(t);
+                return s.Key >= 0 && t.Substring(s.Val, s.End - s.Val).Contains("\"" + Esc(Command(exe)) + "\"");
+            }
+            catch { return false; }
+        }
+
+        // Both return null if it worked (or was cancelled), otherwise what went wrong
+        public static string Enable(string file, string exe, string before, Func<bool> replaceOther)
+        {
+            try
+            {
+                string cmd = Command(exe), t = Read(file);
+                var s = t.Length == 0 ? null : Find(t);
+                bool other = s != null && s.Key >= 0 && !Ours(t.Substring(s.Val, s.End - s.Val));
+                if (other)
+                {
+                    if (!replaceOther()) return null;
+                    t = Read(file); s = Find(t); // it may have changed while the question was on screen
+                }
+                string nl = t.Contains("\r\n") ? "\r\n" : "\n";
+                string val = "{" + nl + "    \"type\": \"command\"," + nl + "    \"command\": \"" + Esc(cmd) + "\"" + nl + "  }";
+                string pair = nl + "  \"statusLine\": " + val;
+                if (s == null) t = "{" + pair + nl + "}" + nl;
+                else if (s.Key >= 0)
+                {
+                    if (other) { Directory.CreateDirectory(Path.GetDirectoryName(before)); File.WriteAllText(before, t.Substring(s.Val, s.End - s.Val), new UTF8Encoding(false)); }
+                    t = t.Substring(0, s.Val) + val + t.Substring(s.End);
+                }
+                else if (s.Count > 0) t = t.Insert(s.Open + 1, pair + ",");
+                else t = "{" + pair + nl + "}" + nl;
+                Write(file, t);
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+
+        public static string Disable(string file, string before)
+        {
+            try
+            {
+                string t = Read(file); if (t.Length == 0) return null;
+                var s = Find(t);
+                if (s.Key < 0 || !Ours(t.Substring(s.Val, s.End - s.Val))) return null;
+                string old = File.Exists(before) ? File.ReadAllText(before, Encoding.UTF8) : null;
+                if (old != null) t = t.Substring(0, s.Val) + old + t.Substring(s.End);
+                else if (s.Next >= 0) t = t.Remove(s.Key, s.Next - s.Key);
+                else if (s.Comma >= 0) t = t.Remove(s.Comma, s.End - s.Comma);
+                else t = t.Remove(s.Open + 1, s.End - s.Open - 1);
+                Write(file, t);
+                if (old != null) File.Delete(before);
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+    }
+
     // ───────────────────────────── Drawing ─────────────────────────────
     static class Draw
     {
@@ -1585,11 +1768,11 @@ namespace CoolTokenUsageRing
             }
 
             y += 60;
-            const float RH = 30; // 11 rows: 30 px each to fit above the bottom buttons
-            const int NR = 11;
+            const float RH = 27.5f; // 12 rows: 27.5 px each to fit above the bottom buttons
+            const int NR = 12;
             var card = new RectangleF(x0, y, w, RH * NR); Card(g, card);
             float lx = x0 + 14, rx = x0 + w - 12;
-            string[] labels = { "Open the popup", "Hover delay", "Terminal", "Start folder", "Start with Windows", "Language icon in overflow", "Hide Windows language icon", "Weekly reset", "Icon ring", "Glass / blur", "Clock with milliseconds" };
+            string[] labels = { "Open the popup", "Hover delay", "Terminal", "Start folder", "Start with Windows", "Language icon in overflow", "Hide Windows language icon", "Weekly reset", "Icon ring", "Glass / blur", "Clock with milliseconds", "Live percentages" };
             for (int i = 0; i < NR; i++)
             {
                 float cy = y + RH * i + RH / 2;
@@ -1635,6 +1818,8 @@ namespace CoolTokenUsageRing
             Seg(g, rx, c0 + RH * 9, new[] { "Off", "Medium", "Strong", "Hyprland" }, S.Glass, "glass", k => { S.Glass = k; S.Save(); });
             // Taskbar clock redrawn with milliseconds (TaskbarClock)
             Toggle(g, rx, c0 + RH * 10, S.Clock, "clock", () => { S.Clock = !S.Clock; S.Save(); app.ApplyClock(); });
+            // Real limits sent by Claude Code after each reply (Live)
+            Toggle(g, rx, c0 + RH * 11, Live.On, "live", () => app.ToggleLive());
 
             float by = H - 48;
             SecondaryButton(g, new RectangleF(x0, by, (w - 8) / 2, 36), "", "Windows languages", "winlang", () => App.Open("ms-settings:regionlanguage"));
@@ -2288,7 +2473,7 @@ namespace CoolTokenUsageRing
         void Demo()
         {
             var now = DateTime.Now;
-            S = new Settings { Folder = @"C:\Projects" };
+            Live.Demo = true; S = new Settings { Folder = @"C:\Projects" };
             P5 = 42.3; R5 = now.AddHours(2).AddMinutes(13); P7 = 31.8; R7 = now.Date.AddDays(4).AddHours(9); Fetched = now.AddMinutes(-2);
             SessionsOpen = 2; SessionsBusy = 1;
             var s = new Snap { Ready = true, BlockActive = true, BlockStart = R5.AddHours(-5), BlockEnd = R5, BlockTok = 1240000, BlockMsgs = 164 };
@@ -2845,6 +3030,24 @@ namespace CoolTokenUsageRing
             popup.Invalidate();
         }
 
+        public void ToggleLive()
+        {
+            dialogOpen = true;
+            try
+            {
+                string err = Live.On ? Live.Disable(Live.ClaudeSettings, Live.Before)
+                    : Live.Enable(Live.ClaudeSettings, Application.ExecutablePath, Live.Before, () => MessageBox.Show(popup,
+                        "Claude Code already has a status line. Replace it?\n\nIt will be put back when you turn this off.",
+                        "Live percentages", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
+                if (err != null)
+                {
+                    Log("Live percentages: " + err);
+                    MessageBox.Show(popup, "The Claude Code settings were not changed: " + err, "Live percentages", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            finally { dialogOpen = false; pinned = true; popup.Invalidate(); }
+        }
+
         public void PickFolder()
         {
             dialogOpen = true;
@@ -2983,6 +3186,12 @@ namespace CoolTokenUsageRing
                 var sb = new StringBuilder();
                 foreach (System.Collections.DictionaryEntry kv in Environment.GetEnvironmentVariables()) sb.AppendLine((string)kv.Key);
                 File.WriteAllText(args[1], sb.ToString());
+                return;
+            }
+            if (args.Length >= 6 && args[0] == "--live") // test: <settings file> <exe path> <on|on-no|off|status> <previous status line file> <result file>
+            {
+                string err = args[3] == "off" ? Live.Disable(args[1], args[4]) : args[3] == "status" ? null : Live.Enable(args[1], args[2], args[4], () => args[3] == "on");
+                File.WriteAllText(args[5], (err ?? "ok") + " | " + Live.IsOn(args[1], args[2]));
                 return;
             }
             if (args.Length >= 1 && args[0] == "--launch") { new App(true).LaunchClaude(); return; } // test of the double-click

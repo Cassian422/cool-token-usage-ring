@@ -22,17 +22,11 @@ The program is not signed, so Windows may show a SmartScreen warning. If you pre
 
 ## Live percentages (optional)
 
-Claude Code can send your real limits to the ring after each reply, with no key or login token. Add this to `~/.claude/settings.json`, with the path to your copy (forward slashes, no spaces):
+Turn on "Live percentages" in the settings, and Claude Code sends your real limits to the ring after each reply. No API key or login token is needed.
 
-```json
-"statusLine": {
-  "type": "command",
-  "command": "C:/Tools/CoolTokenUsageRing.exe --statusline"
-}
-```
+This uses the Claude Code status line: the program sets the `statusLine` key in `~/.claude/settings.json` and leaves the rest of the file alone. If you already have a status line, it asks before replacing it and puts it back when you turn the option off. If you move the program, turn the option on again.
 
-This replaces your current Claude Code status line, if you have one, with the model name and both limits. Only claude.ai subscription plans get these numbers.
-
+Only claude.ai subscription plans get these numbers. An API key would not help: it does not give access to the 5-hour and weekly limits of a subscription.
 ## Build
 
 You need Windows 11 and Visual Studio or the free [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) (C# compiler).
@@ -59,7 +53,7 @@ Without live percentages, the numbers are only as fresh as the last time Claude 
 
 ## Uninstall
 
-Turn off "Start with Windows" and "Hide Windows language icon" in the settings if you turned them on, remove the `statusLine` setting if you added it, quit from the right-click menu, then delete the program and `%APPDATA%\CoolTokenUsageRing`.
+Turn off "Live percentages", "Start with Windows" and "Hide Windows language icon" in the settings if you turned them on, quit from the right-click menu, then delete the program and `%APPDATA%\CoolTokenUsageRing`.
 
 ## License
 
