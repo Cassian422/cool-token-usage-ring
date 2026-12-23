@@ -16,7 +16,7 @@ A Windows 11 tray icon that shows how much of your Claude Code limits you have u
 
 ## Download
 
-Get the zip from the [latest release](https://github.com/Cassian422/cool-token-usage-ring/releases/latest), unzip it and run `CoolTokenUsageRing.exe`. You need Windows 11.
+Get `CoolTokenUsageRing.exe` from the [latest release](https://github.com/Cassian422/cool-token-usage-ring/releases/latest) and run it. You need Windows 11.
 
 The program is not signed, so Windows may show a SmartScreen warning. If you prefer, build it yourself.
 
