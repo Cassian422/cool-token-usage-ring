@@ -1,8 +1,8 @@
-// Cool Token Usage Ring : anneau d'utilisation de Claude Code dans la zone de notification de Windows 11.
-// Projet indépendant, sans lien avec Anthropic. Aucun accès réseau, aucun jeton de connexion lu.
-// - survol / clic : popup d'utilisation (lue dans ~/.claude/projects/*.jsonl)
-// - double-clic   : ouvre Claude Code dans un terminal
-// - 2e icône      : langue du clavier (rangée dans la petite flèche)
+// Cool Token Usage Ring: a Claude Code usage ring in the Windows 11 notification area.
+// Independent project, not affiliated with Anthropic. No network access, no login token read.
+// - hover / click: usage popup (read from ~/.claude/projects/*.jsonl)
+// - double-click:  opens Claude Code in a terminal
+// - second icon:   keyboard language (kept in the overflow menu)
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -60,7 +60,7 @@ namespace CoolTokenUsageRing
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
         }
 
-        // pid → pid du parent
+        // pid → parent pid
         public static Dictionary<int, int> Parents()
         {
             var d = new Dictionary<int, int>();
@@ -76,7 +76,7 @@ namespace CoolTokenUsageRing
             return d;
         }
 
-        // Fenêtre visible qui affiche la console d'un processus (Windows Terminal, conhost, VS Code…)
+        // Visible window showing a process's console (Windows Terminal, conhost, VS Code…)
         public static IntPtr WindowOfConsoleProcess(int pid)
         {
             try
@@ -95,7 +95,7 @@ namespace CoolTokenUsageRing
                 }
             }
             catch { }
-            // Secours : on remonte les parents jusqu'à un processus qui a une fenêtre
+            // Fallback: walk up the parents to a process that has a window
             try
             {
                 var par = Parents(); int p = pid;
@@ -120,7 +120,7 @@ namespace CoolTokenUsageRing
             if (IsIconic(h)) ShowWindow(h, 9 /*SW_RESTORE*/);
             if (!SetForegroundWindow(h))
             {
-                keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); // Alt : débloque le premier plan
+                keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); // Alt: unlocks the foreground
                 SetForegroundWindow(h);
             }
         }
@@ -134,7 +134,7 @@ namespace CoolTokenUsageRing
 
         public static string ClassOf(IntPtr h) { var sb = new StringBuilder(256); GetClassName(h, sb, 256); return sb.ToString(); }
 
-        // Coins arrondis Windows 11 + couleur de bordure
+        // Windows 11 rounded corners + border color
         public static void Round(IntPtr h, Color border)
         {
             try
@@ -167,7 +167,7 @@ namespace CoolTokenUsageRing
             try { typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(ni, null); } catch { }
         }
 
-        // ── Fenêtre « layered » à transparence par pixel (UpdateLayeredWindow) : coins lisses + fondu
+        // ── Layered window with per-pixel transparency (UpdateLayeredWindow): smooth corners + fade
         [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
         [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
@@ -183,13 +183,13 @@ namespace CoolTokenUsageRing
         [StructLayout(LayoutKind.Sequential)] struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
         static bool ulwWarned;
 
-        // Affiche une image ARGB (alpha par pixel) dans la fenêtre, avec une opacité globale (fondu)
+        // Shows an ARGB image (per-pixel alpha) in the window, with a global opacity (fade)
         public static void PushLayered(IntPtr h, Bitmap bmp, int x, int y, byte alpha)
         {
             IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), hb = IntPtr.Zero, old = IntPtr.Zero;
             try
             {
-                // DIB 32 bits « top-down » remplie avec les pixels PRÉMULTIPLIÉS (GetHbitmap aplatissait l'alpha sur du noir)
+                // Top-down 32-bit DIB filled with PREMULTIPLIED pixels (GetHbitmap flattened the alpha onto black)
                 int w = bmp.Width, bh = bmp.Height;
                 var bi = new BITMAPINFOHEADER { biSize = Marshal.SizeOf(typeof(BITMAPINFOHEADER)), biWidth = w, biHeight = -bh, biPlanes = 1, biBitCount = 32 };
                 IntPtr bits;
@@ -210,7 +210,7 @@ namespace CoolTokenUsageRing
                 var size = new SIZE { W = bmp.Width, H = bmp.Height }; var src = new POINT(); var dst = new POINT { X = x, Y = y };
                 var bf = new BLENDFUNCTION { Op = 0, Flags = 0, Alpha = alpha, Format = 1 /*AC_SRC_ALPHA*/ };
                 bool ok = UpdateLayeredWindow(h, screen, ref dst, ref size, mem, ref src, 0, ref bf, 2 /*ULW_ALPHA*/);
-                if (!ok && !ulwWarned) { ulwWarned = true; App.Log("UpdateLayeredWindow a échoué : erreur " + Marshal.GetLastWin32Error() + ", exstyle " + GetWindowLong(h, -20).ToString("X")); }
+                if (!ok && !ulwWarned) { ulwWarned = true; App.Log("UpdateLayeredWindow failed: error " + Marshal.GetLastWin32Error() + ", exstyle " + GetWindowLong(h, -20).ToString("X")); }
             }
             finally
             {
@@ -221,7 +221,7 @@ namespace CoolTokenUsageRing
         }
     }
 
-    // ───────────────────────────── Thèmes ─────────────────────────────
+    // ───────────────────────────── Themes ─────────────────────────────
     class Theme
     {
         public string Id, Name; public Color Bg, Card, CardHi, Text, Sub, Accent, Accent2, Border, OnAccent;
@@ -232,7 +232,7 @@ namespace CoolTokenUsageRing
         }
         static Color C(int v) { return Color.FromArgb(255, (v >> 16) & 255, (v >> 8) & 255, v & 255); }
 
-        // Copie « verre » : fond et cartes en partie transparents (le flou passe à travers)
+        // "Glass" copy: background and cards partly transparent (the blur shows through)
         public Theme Glass(int bgA, int cardA, int hiA)
         {
             var t = (Theme)MemberwiseClone();
@@ -246,20 +246,20 @@ namespace CoolTokenUsageRing
         public static readonly Theme[] All =
         {
             new Theme("orange", "Orange",  0x1F1E1D, 0x2A2927, 0x383633, 0xF5F4EF, 0xA8A29E, 0xD97757, 0xE8B49A, 0x3A3835, 0x1F1E1D),
-            new Theme("clair",  "Clair",   0xFAF9F5, 0xF0EEE6, 0xE5E2D8, 0x1F1E1D, 0x6B6862, 0xC96442, 0xE0A080, 0xDDD9CE, 0xFFFFFF),
-            new Theme("noir",   "Noir pur",0x000000, 0x0F0F0F, 0x1C1C1C, 0xFFFFFF, 0x8A8A8A, 0xD97757, 0xF2C2A8, 0x222222, 0x000000),
+            new Theme("light",  "Light",   0xFAF9F5, 0xF0EEE6, 0xE5E2D8, 0x1F1E1D, 0x6B6862, 0xC96442, 0xE0A080, 0xDDD9CE, 0xFFFFFF),
+            new Theme("black",   "Black",0x000000, 0x0F0F0F, 0x1C1C1C, 0xFFFFFF, 0x8A8A8A, 0xD97757, 0xF2C2A8, 0x222222, 0x000000),
             new Theme("violet", "Violet",  0x15112A, 0x211B3C, 0x2E2652, 0xF1EDFF, 0xA79FCC, 0xB49CFF, 0x7FD3FF, 0x2E2652, 0x15112A),
-            new Theme("ocean",  "Océan",   0x0B1620, 0x12222F, 0x1B3142, 0xE8F4FA, 0x8FA8B8, 0x4FC3F7, 0x7CF0C8, 0x1E3446, 0x0B1620),
-            new Theme("neon",   "Néon",    0x08080C, 0x111118, 0x1C1C27, 0xF4F4FF, 0x8C8CA6, 0x39FF88, 0xFF4FD8, 0x22222E, 0x08080C),
+            new Theme("ocean",  "Ocean",   0x0B1620, 0x12222F, 0x1B3142, 0xE8F4FA, 0x8FA8B8, 0x4FC3F7, 0x7CF0C8, 0x1E3446, 0x0B1620),
+            new Theme("neon",   "Neon",    0x08080C, 0x111118, 0x1C1C27, 0xF4F4FF, 0x8C8CA6, 0x39FF88, 0xFF4FD8, 0x22222E, 0x08080C),
         };
         public static Theme Get(string id) { return All.FirstOrDefault(t => t.Id == id) ?? All[0]; }
 
-        // Niveau de transparence du popup : 0 = opaque, 1 = moyenne, 2 = forte
+        // Popup transparency level: 0 = opaque, 1 = medium, 2 = strong
         static readonly Dictionary<string, Theme> glass = new Dictionary<string, Theme>();
         public static Theme Get(string id, int level)
         {
             var t = Get(id);
-            if (level <= 0 || level >= 3) return t; // 3 = Hyprland : thème opaque, tout le popup est posé à 85 %
+            if (level <= 0 || level >= 3) return t; // 3 = Hyprland: opaque theme, the whole popup is laid at 85%
             string k = t.Id + level; Theme g;
             if (!glass.TryGetValue(k, out g))
             {
@@ -270,7 +270,7 @@ namespace CoolTokenUsageRing
         }
     }
 
-    // ───────────────────────────── Réglages ─────────────────────────────
+    // ───────────────────────────── Settings ─────────────────────────────
     class Settings
     {
         public string Theme = "orange";
@@ -281,15 +281,15 @@ namespace CoolTokenUsageRing
         public bool LangIcon = false;
         public bool HideSysLang = false;
         public bool PromoteDone = false;
-        public int WeekDay = 0;          // jour du reset hebdo (0 = lundi … 6 = dimanche), comme dans /usage
-        public int WeekMin = 0;           // heure du reset en minutes
-        public int StatsTab = 0;          // onglet de stats : 0 = aujourd'hui, 1 = semaine, 2 = tout
-        public bool RingWeek = false;     // anneau de l'icône : false = limite de 5 h, true = semaine
-        public int Glass = 1;             // popup : 0 = opaque, 1 = transparence moyenne + flou, 2 = forte, 3 = flou Hyprland (HyprBlur)
-        public bool Clock = false;        // horloge de la barre des tâches redessinée avec les millisecondes (TaskbarClock)
+        public int WeekDay = 0;          // day of the weekly reset (0 = Monday … 6 = Sunday), as in /usage
+        public int WeekMin = 0;           // time of the reset in minutes
+        public int StatsTab = 0;          // stats tab: 0 = today, 1 = week, 2 = all
+        public bool RingWeek = false;     // icon ring: false = 5-hour limit, true = week
+        public int Glass = 1;             // popup: 0 = opaque, 1 = medium transparency + blur, 2 = strong, 3 = Hyprland blur (HyprBlur)
+        public bool Clock = false;        // taskbar clock redrawn with milliseconds (TaskbarClock)
 
         public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CoolTokenUsageRing"); } }
-        static string FilePath { get { return Path.Combine(Dir, "reglages.ini"); } }
+        static string FilePath { get { return Path.Combine(Dir, "settings.ini"); } }
 
         public static Settings Load()
         {
@@ -365,7 +365,7 @@ namespace CoolTokenUsageRing
         }
     }
 
-    // ───────────────────────────── Statistiques ─────────────────────────────
+    // ───────────────────────────── Statistics ─────────────────────────────
     class Entry { public long T; public string Model = "", Session = ""; public long In, Out, CW, CR; public int Tools; }
 
     class Snap
@@ -377,7 +377,7 @@ namespace CoolTokenUsageRing
         public bool BlockActive; public DateTime BlockStart, BlockEnd; public long BlockTok; public int BlockMsgs;
         public long AllTok, WeekTok; public int AllMsgs, Streak; public DateTime FirstDay;
         public DateTime CalStart, CalEnd; public long CalTok, PrevTok; public int CalMsgs;
-        // Onglets de stats : 0 = aujourd'hui, 1 = semaine Claude (depuis le reset hebdo), 2 = depuis le début
+        // Stats tabs: 0 = today, 1 = Claude week (since the weekly reset), 2 = since the beginning
         public long[] RTok = new long[3]; public int[] RPrompts = new int[3], RMsgs = new int[3], RTools = new int[3];
     }
 
@@ -391,7 +391,7 @@ namespace CoolTokenUsageRing
         readonly object lk = new object();
         bool loaded;
         public static int WeekDay = 0, WeekMin = 0;
-        public static DateTime RealR5 = DateTime.MinValue, RealR7 = DateTime.MinValue; // resets réels (heure locale)
+        public static DateTime RealR5 = DateTime.MinValue, RealR7 = DateTime.MinValue; // real resets (local time)
 
         public Snap Scan()
         {
@@ -416,7 +416,7 @@ namespace CoolTokenUsageRing
             }
         }
 
-        // Tokens affichés : SANS les relectures du cache (≈ 96 % du total brut, presque gratuites sur la limite → chiffres irréalistes)
+        // Tokens shown: WITHOUT cache reads (≈ 96% of the raw total, almost free on the limit → unrealistic numbers)
         static long Counted(Entry e) { return e.In + e.Out + e.CW; }
 
         long ReadFrom(string path, long off)
@@ -451,7 +451,7 @@ namespace CoolTokenUsageRing
             }
         }
 
-        // Recherche d'une clé JSON non échappée (pas à l'intérieur d'une chaîne de texte)
+        // Finds an unescaped JSON key (not inside a text string)
         static int Find(string l, string k, int from)
         {
             int i = from;
@@ -613,7 +613,7 @@ namespace CoolTokenUsageRing
             s.TodaySessions = sessions.Count;
             s.Models = models.OrderByDescending(kv => kv.Value).ToList();
 
-            // Semaine de la limite Claude : du jour/heure de reset (réglage) au même moment 7 jours après
+            // Week of the Claude limit: from the reset day/time (setting) to the same moment 7 days later
             int dow = ((int)now.DayOfWeek + 6) % 7;
             var anchor = RealR7 != DateTime.MinValue ? RealR7.AddDays(-7) : today.AddDays(WeekDay - dow).AddMinutes(WeekMin);
             while (anchor > now) anchor = anchor.AddDays(-7);
@@ -627,7 +627,7 @@ namespace CoolTokenUsageRing
                 if (kv.Key >= s.CalStart) { s.CalTok += tot; s.CalMsgs++; s.RTools[1] += kv.Value.Tools; s.RTools[2] += kv.Value.Tools; }
                 else { s.RTools[2] += kv.Value.Tools; if (kv.Key >= prevStart) s.PrevTok += tot; }
             }
-            // Messages tapés (prompts) par période
+            // Typed messages (prompts) per period
             foreach (var t in prompts.Values)
             {
                 var lt = new DateTime(t, DateTimeKind.Utc).ToLocalTime();
@@ -640,7 +640,7 @@ namespace CoolTokenUsageRing
             s.RTok[1] = s.CalTok; s.RMsgs[1] = s.CalMsgs;
             s.RTok[2] = s.AllTok; s.RMsgs[2] = s.AllMsgs;
 
-            // Fenêtre de 5 h (même logique que les outils de suivi : début à l'heure ronde du 1er message)
+            // 5-hour window (same logic as the tracking tools: starts on the hour of the first message)
             list.Sort((a, b) => a.Key.CompareTo(b.Key));
             DateTime bStart = DateTime.MinValue, bEnd = DateTime.MinValue; long bTok = 0; int bMsg = 0;
             foreach (var kv in list)
@@ -653,7 +653,7 @@ namespace CoolTokenUsageRing
                 bTok += Counted(kv.Value); bMsg++;
             }
             if (now < bEnd && now >= bStart) { s.BlockActive = true; s.BlockStart = bStart; s.BlockEnd = bEnd; s.BlockTok = bTok; s.BlockMsgs = bMsg; }
-            // Vraie fenêtre connue (copie du /usage de Claude Code) → on l'utilise à la place de l'estimation
+            // Real window known (copy of Claude Code's /usage) → used instead of the estimate
             if (RealR5 != DateTime.MinValue && now < RealR5)
             {
                 s.BlockActive = true; s.BlockStart = RealR5.AddHours(-5); s.BlockEnd = RealR5; s.BlockTok = 0; s.BlockMsgs = 0;
@@ -661,14 +661,14 @@ namespace CoolTokenUsageRing
                     if (kv.Key >= s.BlockStart) { s.BlockTok += Counted(kv.Value); s.BlockMsgs++; }
             }
 
-            // Série de jours d'affilée
+            // Streak of consecutive days
             var day = active.Contains(today) ? today : today.AddDays(-1);
             while (active.Contains(day)) { s.Streak++; day = day.AddDays(-1); }
             return s;
         }
     }
 
-    // ───────────────────────────── Dessin ─────────────────────────────
+    // ───────────────────────────── Drawing ─────────────────────────────
     static class Draw
     {
         static readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
@@ -709,9 +709,14 @@ namespace CoolTokenUsageRing
 
         static readonly StringFormat sfL = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
         public static SizeF Measure(Graphics g, string s, Font f) { return g.MeasureString(s, f, 10000, sfL); }
+        // Puts the text on a whole pixel vertically, so that it stays sharp
+        static float SnapY(Graphics g, float y)
+        {
+            using (var m = g.Transform) { float sy = m.Elements[3], dy = m.Elements[5]; return ((float)Math.Round(y * sy + dy) - dy) / sy; }
+        }
         public static float Text(Graphics g, string s, Font f, Color c, float x, float y)
         {
-            using (var b = new SolidBrush(c)) g.DrawString(s, f, b, x, y, sfL);
+            using (var b = new SolidBrush(c)) g.DrawString(s, f, b, x, SnapY(g, y), sfL);
             return x + Measure(g, s, f).Width;
         }
         public static void TextR(Graphics g, string s, Font f, Color c, float right, float y) { Text(g, s, f, c, right - Measure(g, s, f).Width, y); }
@@ -723,7 +728,7 @@ namespace CoolTokenUsageRing
             return "…" + s;
         }
 
-        // Logo : anneau rempli aux trois quarts
+        // Logo: ring filled to three quarters
         public static void Ring(Graphics g, float cx, float cy, float r, Color c)
         {
             float th = Math.Max(1.5f, r * 0.36f), rr = r - th / 2;
@@ -733,24 +738,24 @@ namespace CoolTokenUsageRing
 
         public static string Tok(long n)
         {
-            var fr = CultureInfo.GetCultureInfo("fr-FR");
-            if (n >= 1000000000) return (n / 1e9).ToString(n >= 10000000000 ? "0" : "0.0", fr) + " Md";
-            if (n >= 1000000) return (n / 1e6).ToString(n >= 100000000 ? "0" : "0.0", fr) + " M";
-            if (n >= 10000) return (n / 1e3).ToString("0", fr) + " k";
-            if (n >= 1000) return (n / 1e3).ToString("0.0", fr) + " k";
-            return n.ToString(fr);
+            var en = CultureInfo.GetCultureInfo("en-US");
+            if (n >= 1000000000) return (n / 1e9).ToString(n >= 10000000000 ? "0" : "0.0", en) + "B";
+            if (n >= 1000000) return (n / 1e6).ToString(n >= 100000000 ? "0" : "0.0", en) + "M";
+            if (n >= 10000) return (n / 1e3).ToString("0", en) + "k";
+            if (n >= 1000) return (n / 1e3).ToString("0.0", en) + "k";
+            return n.ToString(en);
         }
         public static string Dur(TimeSpan t)
         {
-            if (t.TotalMinutes < 1) return "moins d'1 min";
-            if (t.TotalDays >= 1) return (int)t.TotalDays + " j " + t.Hours + " h";
-            if (t.TotalHours >= 1) return (int)t.TotalHours + " h " + t.Minutes.ToString("00");
+            if (t.TotalMinutes < 1) return "less than 1 min";
+            if (t.TotalDays >= 1) return (int)t.TotalDays + "d " + t.Hours + "h";
+            if (t.TotalHours >= 1) return (int)t.TotalHours + "h " + t.Minutes + "m";
             return t.Minutes + " min";
         }
         public static float Ease(float t) { t = Math.Max(0, Math.Min(1, t)); return 1 - (1 - t) * (1 - t) * (1 - t); }
     }
 
-    // Menus contextuels aux couleurs du thème
+    // Context menus in the theme's colors
     class MenuRenderer : ToolStripRenderer
     {
         readonly Func<Theme> th;
@@ -782,24 +787,24 @@ namespace CoolTokenUsageRing
         }
     }
 
-    // ───────────────────────────── Flou « Hyprland » ─────────────────────────────
-    // Reproduction du flou de fenêtre de Hyprland 0.57.2 (https://github.com/hyprwm/Hyprland,
-    // licence BSD 3 clauses, voir THIRD_PARTY_NOTICES.md) :
-    // contraste « gain » 0.8916 → dual Kawase 3 niveaux (offset 15) avec vibrancy 0.2696 pendant la descente
-    // → grain monochrome statique 0.13. Valeurs sRGB brutes (PAS de lumière linéaire), bilinéaire, bords bloqués.
-    // La capture d'écran est opaque : alpha toujours 1, donc le prémultiplié ne change rien et n'est pas stocké.
+    // ───────────────────────────── Hyprland blur ─────────────────────────────
+    // Port of the window blur of Hyprland 0.57.2 (https://github.com/hyprwm/Hyprland,
+    // BSD 3-Clause license, see THIRD_PARTY_NOTICES.md):
+    // "gain" contrast 0.8916 → 3-level dual Kawase (offset 15) with vibrancy 0.2696 on the way down
+    // → static monochrome grain 0.13. Raw sRGB values (NOT linear light), bilinear, clamped edges.
+    // The screenshot is opaque: alpha is always 1, so premultiplying changes nothing and is not stored.
     static class HyprBlur
     {
         public const float Size = 15f, Contrast = 0.8916f, Noise = 0.13f, Vibrancy = 0.2696f, VibrancyDarkness = 0f;
-        public const float Opacity = 0.85f;   // decoration.active_opacity : le popup est posé à 85 % sur le flou
+        public const float Opacity = 0.85f;   // decoration.active_opacity: the popup is laid at 85% over the blur
         const int Passes = 3;
         const float Pr = 0.299f, Pg = 0.587f, Pb = 0.114f, VA = 0.93f, VB = 0.11f, VC = 0.66f;
 
         class Img { public readonly int W, H; public readonly float[] P; public Img(int w, int h) { W = w; H = h; P = new float[w * h * 3]; } }
 
-        // cap = capture de l'écran autour du popup (avec marge : le flou porte à ~195 px), capOrigin = son coin à l'écran,
-        // mon = écran entier (UV du grain), crop = zone du popup dans cap.
-        // Renvoie 0.85·flou + 0.15·net : le popup, posé ensuite à 85 % par-dessus, donne 0.85·C + 0.1275·F + 0.0225·N.
+        // cap = screenshot around the popup (with a margin: the blur reaches ~195 px), capOrigin = its corner on screen,
+        // mon = whole screen (UV of the grain), crop = popup area inside cap.
+        // Returns 0.85·blur + 0.15·sharp: the popup, then laid at 85% on top, gives 0.85·C + 0.1275·F + 0.0225·N.
         public static Bitmap Make(Bitmap cap, Point capOrigin, Rectangle mon, Rectangle crop, float radius)
         {
             int w = cap.Width, h = cap.Height;
@@ -808,7 +813,7 @@ namespace CoolTokenUsageRing
             try { for (int y = 0; y < h; y++) Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), px, y * w * 4, w * 4); }
             finally { cap.UnlockBits(data); }
 
-            // 1. Prepare : contraste (courbe en S « gain »), brightness 1 → rien
+            // 1. Prepare: contrast ("gain" S-curve), brightness 1 → nothing
             var lut = new float[256];
             for (int i = 0; i < 256; i++) lut[i] = Gain(i / 255f, Contrast);
             var l0 = new Img(w, h);
@@ -817,7 +822,7 @@ namespace CoolTokenUsageRing
                 l0.P[i * 3] = lut[px[i * 4 + 2]]; l0.P[i * 3 + 1] = lut[px[i * 4 + 1]]; l0.P[i * 3 + 2] = lut[px[i * 4]];
             }
 
-            // 2. Descente (blur1) : centre ×4 + 4 diagonales à (±r, ±r) texels source, /8, puis vibrancy
+            // 2. Downsampling (blur1): center ×4 + 4 diagonals at (±r, ±r) source texels, /8, then vibrancy
             var lv = new Img[Passes + 1]; lv[0] = l0;
             for (int k = 0; k < Passes; k++)
             {
@@ -841,7 +846,7 @@ namespace CoolTokenUsageRing
                 lv[k + 1] = dst;
             }
 
-            // 3. Remontée (blur2) : 4 axiaux à ±r/2 (poids 1) + 4 diagonaux à (±r/4, ±r/4) (poids 2), /12
+            // 3. Upsampling (blur2): 4 axial at ±r/2 (weight 1) + 4 diagonal at (±r/4, ±r/4) (weight 2), /12
             for (int k = Passes; k > 0; k--)
             {
                 var src = lv[k]; var dst = new Img(lv[k - 1].W, lv[k - 1].H); float a = radius / 2, d = radius / 4;
@@ -865,7 +870,7 @@ namespace CoolTokenUsageRing
                 lv[k - 1] = dst;
             }
 
-            // 4. Finish : grain monochrome statique (hash de la position à l'ÉCRAN), puis composition 0.85·F + 0.15·N
+            // 4. Finish: static monochrome grain (hash of the position ON SCREEN), then 0.85·F + 0.15·N compositing
             var F = lv[0];
             var outBmp = new Bitmap(crop.Width, crop.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             var od = outBmp.LockBits(new Rectangle(0, 0, crop.Width, crop.Height), System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -896,12 +901,12 @@ namespace CoolTokenUsageRing
 
         static byte Mix(float blur, byte sharp)
         {
-            float f = Math.Max(0f, Math.Min(1f, blur)); // le tampon du flou est 8 bits : bloqué à [0, 1]
+            float f = Math.Max(0f, Math.Min(1f, blur)); // the blur buffer is 8-bit: clamped to [0, 1]
             float v = Opacity * f + (1 - Opacity) * (sharp / 255f);
             return (byte)Math.Max(0, Math.Min(255, (int)(v * 255 + 0.5f)));
         }
 
-        // Lecture bilinéaire (GL_LINEAR + bords bloqués), x/y en texels (0 = bord gauche du 1er texel)
+        // Bilinear read (GL_LINEAR + clamped edges), x/y in texels (0 = left edge of the first texel)
         static void Sample(Img t, float x, float y, float wt, ref float r, ref float g, ref float b)
         {
             x -= 0.5f; y -= 0.5f;
@@ -947,7 +952,7 @@ namespace CoolTokenUsageRing
             return a + (float)Math.Sqrt(Math.Max(0f, (1 - a) * (1 - a) - (x - 1) * (x - 1)));
         }
 
-        // Boost de saturation HSL (blur1.glsl), seulement sur les couleurs claires et déjà saturées
+        // HSL saturation boost (blur1.glsl), only on light and already saturated colors
         static void Vibrance(ref float r, ref float g, ref float b)
         {
             float minc = Math.Min(r, Math.Min(g, b)), maxc = Math.Max(r, Math.Max(g, b)), delta = maxc - minc;
@@ -999,7 +1004,7 @@ namespace CoolTokenUsageRing
         readonly System.Windows.Forms.Timer anim = new System.Windows.Forms.Timer { Interval = 15 };
         DateTime shownAt; int targetY;
         float fade = 1f; bool renderQueued;
-        // Thème du popup, en version « verre » (fond et cartes en partie transparents) si l'effet est activé
+        // Popup theme, in its "glass" version (background and cards partly transparent) when the effect is on
         Theme T { get { return Themes.Get(app.S.Theme, app.S.Glass); } }
 
         public Popup(App a)
@@ -1012,21 +1017,21 @@ namespace CoolTokenUsageRing
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
-        // WS_EX_LAYERED : l'image est poussée avec UpdateLayeredWindow (alpha par pixel → transparence + coins lisses)
+        // WS_EX_LAYERED: the image is pushed with UpdateLayeredWindow (per-pixel alpha → transparency + smooth corners)
         protected override CreateParams CreateParams
         {
             get { var cp = base.CreateParams; cp.ExStyle |= 0x80 | 0x08000000 | 0x8 | 0x80000; return cp; }
         }
         const float Radius = 8f;
 
-        // Fond flouté : capture de l'écran DERRIÈRE le popup, prise juste avant de l'afficher.
-        // (Le flou de Windows — SetWindowCompositionAttribute — rend une fenêtre layered toute noire : testé le 2026-12-07.)
-        // La capture brute est gardée (avec une marge autour du popup : le flou Hyprland porte à ~195 px)
-        // pour recalculer le fond tout de suite quand on change de style de flou.
+        // Blurred background: screenshot of what is BEHIND the popup, taken just before showing it.
+        // (The Windows blur, SetWindowCompositionAttribute, turns a layered window all black: tested on 2026-12-07.)
+        // The raw capture is kept (with a margin around the popup: the Hyprland blur reaches ~195 px)
+        // so the background can be recomputed right away when the blur style changes.
         Bitmap backdrop, capRaw;
         Rectangle capRect, popRect, monRect;
         int backdropMode = -1;
-        int BlurMode { get { return app.S.Glass == 3 ? 1 : 0; } } // 0 = flou simple, 1 = Hyprland
+        int BlurMode { get { return app.S.Glass == 3 ? 1 : 0; } } // 0 = simple blur, 1 = Hyprland
 
         void CaptureBackdrop(Rectangle r)
         {
@@ -1042,7 +1047,7 @@ namespace CoolTokenUsageRing
             }
             catch (Exception ex)
             {
-                App.Log("Capture du fond du popup : " + ex.Message);
+                App.Log("Popup background capture: " + ex.Message);
                 if (capRaw != null) capRaw.Dispose(); capRaw = null;
                 if (backdrop != null) backdrop.Dispose(); backdrop = null;
             }
@@ -1064,16 +1069,16 @@ namespace CoolTokenUsageRing
             {
                 var sw = Stopwatch.StartNew();
                 nb = HyprBlur.Make(capRaw, capRect.Location, monRect, crop, HyprBlur.Size * s);
-                if (!hyprLogged) { hyprLogged = true; App.Log("Flou Hyprland : " + capRaw.Width + "×" + capRaw.Height + " en " + sw.ElapsedMilliseconds + " ms"); }
+                if (!hyprLogged) { hyprLogged = true; App.Log("Hyprland blur: " + capRaw.Width + "×" + capRaw.Height + " in " + sw.ElapsedMilliseconds + " ms"); }
             }
             else using (var raw = capRaw.Clone(crop, capRaw.PixelFormat)) nb = SimpleBlur(raw);
             if (backdrop != null) backdrop.Dispose();
             backdrop = nb; backdropMode = BlurMode;
-            bdPx = null; layerKey = null; // calque du fond à refaire
+            bdPx = null; layerKey = null; // background layer must be rebuilt
         }
         static bool hyprLogged;
 
-        // Flou simple : réduction ×1/24 puis agrandissement bicubique (deux passes → flou doux, sans blocs)
+        // Simple blur: ×1/24 reduction then bicubic enlargement (two passes → soft blur, no blocks)
         Bitmap SimpleBlur(Bitmap raw)
         {
             int w = raw.Width, h = raw.Height, k = Math.Max(6, (int)(24 * s / 1.75f));
@@ -1116,7 +1121,7 @@ namespace CoolTokenUsageRing
             int x = anchor.X + anchor.Width / 2 - w / 2;
             x = Math.Max(wa.Left + m, Math.Min(wa.Right - m - w, x));
             targetY = wa.Bottom - m - h;
-            if (!Visible) CaptureBackdrop(new Rectangle(x, targetY, w, h)); // toujours (même opaque) : changer le réglage marche tout de suite
+            if (!Visible) CaptureBackdrop(new Rectangle(x, targetY, w, h)); // always (even opaque): changing the setting works right away
             Bounds = new Rectangle(x, targetY + (int)(14 * s), w, h);
             fade = 0;
             shownAt = DateTime.Now;
@@ -1135,13 +1140,13 @@ namespace CoolTokenUsageRing
             if (t > 600)
             {
                 anim.Stop();
-                if (FrameLog && frames > 0) App.Log("Animation (verre " + app.S.Glass + ") : " + frames + " images, " + (frameMs / frames).ToString("0.0") + " ms/image dont dessin " + (paintMs / frames).ToString("0.0") + " ms");
+                if (FrameLog && frames > 0) App.Log("Animation (glass " + app.S.Glass + "): " + frames + " frames, " + (frameMs / frames).ToString("0.0") + " ms/frame, drawing " + (paintMs / frames).ToString("0.0") + " ms");
                 frames = 0; frameMs = 0; paintMs = 0;
             }
         }
         float Grow { get { return Draw.Ease((float)(DateTime.Now - shownAt).TotalMilliseconds / 520f); } }
 
-        // Fenêtre layered : rien n'est dessiné par WM_PAINT, chaque Invalidate() redessine l'image (regroupé)
+        // Layered window: WM_PAINT draws nothing, each Invalidate() redraws the image (coalesced)
         protected override void OnPaint(PaintEventArgs e) { }
         protected override void OnPaintBackground(PaintEventArgs e) { }
         protected override void OnInvalidated(InvalidateEventArgs e)
@@ -1164,24 +1169,24 @@ namespace CoolTokenUsageRing
             }
             if (sw != null) { frames++; frameMs += sw.Elapsed.TotalMilliseconds; }
         }
-        // Test (--montrer) : temps moyen d'une image pendant l'animation d'ouverture, écrit dans le journal
+        // Test (--show): average time per frame during the opening animation, written to the log
         public static bool FrameLog; int frames; double frameMs, paintMs;
 
-        // Aperçu hors écran (CoolTokenUsageRing.exe --apercu <dossier>) ; en mode verre, posé sur un fond coloré
+        // Off-screen preview (CoolTokenUsageRing.exe --preview <folder>); in glass mode, laid over a colored background
         public void RenderTo(string file, float scale, string page)
         {
             s = scale; Page = page; shownAt = DateTime.Now.AddSeconds(-5);
             int w = (int)(W * s), h = (int)(H * s);
             {
-                var fond = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                using (var g = Graphics.FromImage(fond))
+                var bg = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bg))
                 {
                     using (var b = new LinearGradientBrush(new Rectangle(0, 0, w, h), Color.FromArgb(40, 90, 160), Color.FromArgb(200, 90, 60), 45f)) g.FillRectangle(b, 0, 0, w, h);
                     using (var b = new SolidBrush(Color.FromArgb(240, 220, 80))) g.FillEllipse(b, w * 0.55f, h * 0.15f, w * 0.5f, w * 0.5f);
                     using (var b = new SolidBrush(Color.FromArgb(60, 200, 140))) g.FillRectangle(b, -w * 0.1f, h * 0.6f, w * 0.6f, h * 0.25f);
                 }
                 var all = new Rectangle(0, 0, w, h);
-                SetCapture(fond, all, all, all);
+                SetCapture(bg, all, all, all);
             }
             using (var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
             {
@@ -1197,9 +1202,9 @@ namespace CoolTokenUsageRing
             else PaintBody(g, pw, ph, Radius * s, true);
         }
 
-        // Style Hyprland : popup « posé à 85 % » sur le fond (0.85·flou + 0.15·net).
-        // Calculé à l'envers, même résultat et bien plus rapide : popup OPAQUE puis voile du fond à 15 % par-dessus
-        // → 0.85·popup + 0.1275·flou + 0.0225·net. Coins arrondis comme les autres modes.
+        // Hyprland style: popup laid at 85% over the background (0.85·blur + 0.15·sharp).
+        // Computed backwards, same result and much faster: OPAQUE popup, then a 15% veil of the background on top
+        // → 0.85·popup + 0.1275·blur + 0.0225·sharp. Rounded corners like the other modes.
         void PaintHypr(Graphics g, int pw, int ph)
         {
             PaintBody(g, pw, ph, Radius * s, false);
@@ -1207,8 +1212,8 @@ namespace CoolTokenUsageRing
             if (veil != null) g.DrawImage(veil, new Rectangle(0, 0, pw, ph));
         }
 
-        // Fond flouté découpé aux coins arrondis, prêt à poser (prémultiplié). Fait à la main : un TextureBrush
-        // + FillPath anticrénelé coûtait ~35 ms par image et faisait ramer l'animation d'ouverture (2026-12-07).
+        // Blurred background cut to the rounded corners, ready to lay (premultiplied). Done by hand: a TextureBrush
+        // + antialiased FillPath cost ~35 ms per frame and made the opening animation lag (2026-12-07).
         byte[] bdPx; int bdW, bdH;
         byte[] mask; string maskKey;
         Bitmap layerBmp; string layerKey;
@@ -1222,7 +1227,7 @@ namespace CoolTokenUsageRing
                 try { for (int y = 0; y < bdH; y++) Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), bdPx, y * bdW * 4, bdW * 4); }
                 finally { backdrop.UnlockBits(d); }
             }
-            int dy = IsHandleCreated && Visible ? targetY - Top : 0; // le fond reste calé sur l'écran pendant la glissade
+            int dy = IsHandleCreated && Visible ? targetY - Top : 0; // the background stays aligned with the screen during the slide
             string mk = pw + "x" + ph + "|" + rad;
             string key = mk + "|" + dy + "|" + opacity;
             if (layerBmp != null && layerKey == key) return layerBmp;
@@ -1282,18 +1287,18 @@ namespace CoolTokenUsageRing
         void PaintBody(Graphics g, int pw, int ph, float rad, bool glassBg)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            // ClearType a besoin d'un fond opaque : sans fond flouté (verre sans capture), lissage en niveaux de gris
-            g.TextRenderingHint = glassBg && app.S.Glass > 0 && backdrop == null ? TextRenderingHint.AntiAliasGridFit : TextRenderingHint.ClearTypeGridFit;
+            // No GridFit hint here: it shifts each string by up to 3 px vertically, so words of the same row were not aligned
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
             g.Clear(Color.Transparent);
             using (var outer = Draw.RR(new RectangleF(0, 0, pw, ph), rad))
             {
-                // Verre : fond flouté (calé sur l'écran même pendant la glissade d'ouverture) puis teinte du thème
+                // Glass: blurred background (aligned with the screen even during the opening slide), then the theme's tint
                 if (glassBg && app.S.Glass > 0)
                 {
                     var bl = BackdropLayer(pw, ph, rad, 1f);
                     if (bl != null)
                     {
-                        g.CompositingMode = CompositingMode.SourceCopy; // image vide : copie directe, plus rapide
+                        g.CompositingMode = CompositingMode.SourceCopy; // empty image: direct copy, faster
                         g.DrawImage(bl, new Rectangle(0, 0, pw, ph));
                         g.CompositingMode = CompositingMode.SourceOver;
                     }
@@ -1304,7 +1309,7 @@ namespace CoolTokenUsageRing
             var st = g.Save();
             g.ScaleTransform(s, s);
             hits.Clear();
-            // halo d'accent en haut
+            // accent glow at the top
             using (var p = new GraphicsPath())
             {
                 p.AddEllipse(-60, -150, 260, 230);
@@ -1314,7 +1319,7 @@ namespace CoolTokenUsageRing
             if (Page == "usage") PaintUsage(g); else PaintSettings(g);
             g.Restore(st);
             g.ResetClip();
-            // bordure fine (remplace celle de Windows 11)
+            // thin border (replaces the Windows 11 one)
             Draw.Stroke(g, new RectangleF(0.5f, 0.5f, pw - 1, ph - 1), rad, Draw.A(T.Border, 255), Math.Max(1f, s * 0.8f));
         }
 
@@ -1372,38 +1377,38 @@ namespace CoolTokenUsageRing
         string SubLine()
         {
             int n = app.SessionsOpen, b = app.SessionsBusy;
-            if (n == 0) return "aucune session ouverte";
-            return n + (n > 1 ? " sessions ouvertes" : " session ouverte") + (b > 0 ? " · " + b + " au travail" : "");
+            if (n == 0) return "no open session";
+            return n + (n > 1 ? " open sessions" : " open session") + (b > 0 ? " · " + b + " working" : "");
         }
 
         void PaintUsage(Graphics g)
         {
             var sn = app.Snap; float x0 = 14, w = W - 28; float grow = Grow;
-            Header(g, "Utilisation", SubLine(), false);
+            Header(g, "Usage", SubLine(), false);
 
-            // ── Fenêtre de 5 h
+            // ── 5-hour window
             float y = 64;
             var r = new RectangleF(x0, y, w, 82);
             var now0 = DateTime.Now;
-            bool real5 = app.P5 >= 0; // dernier chiffre connu, même si la fenêtre est terminée
-            LimitCard(g, r, "SESSION ACTUELLE (5 H)", sn, sn.BlockActive || real5, real5 ? app.P5 : -1,
+            bool real5 = app.P5 >= 0; // last known number, even if the window has ended
+            LimitCard(g, r, "CURRENT SESSION (5 H)", sn, sn.BlockActive || real5, real5 ? app.P5 : -1,
                 real5 ? app.R5.AddHours(-5) : sn.BlockStart, real5 ? app.R5 : sn.BlockEnd, sn.BlockTok, sn.BlockMsgs, "HH:mm",
-                "Pas de fenêtre en cours", "Elle démarrera à ton prochain message.");
+                "No active window", "It starts with your next message.");
 
-            // ── Stats : onglets Aujourd'hui / Semaine / Tout
+            // ── Stats: Today / Week / All tabs
             y += 82 + 12;
             var S = app.S; int tab = Math.Max(0, Math.Min(2, S.StatsTab));
-            var frc = CultureInfo.GetCultureInfo("fr-FR");
-            Seg(g, x0 + w, y + 9, new[] { "Aujourd'hui", "Semaine", "Tout" }, tab, "tab", k => { S.StatsTab = k; S.Save(); });
-            // Onglet du jour : juste la date (la « série de jours » embrouillait : on croyait à des stats sur 5 jours)
-            string cap = tab == 0 ? DateTime.Now.ToString("dddd d MMMM", frc)
-                       : tab == 1 ? "depuis " + sn.CalStart.AddSeconds(-1).ToString("ddd HH:mm", frc)
-                       : "depuis le " + sn.FirstDay.ToString("d MMM yyyy", frc);
+            var en = CultureInfo.GetCultureInfo("en-US");
+            Seg(g, x0 + w, y + 9, new[] { "Today", "Week", "All" }, tab, "tab", k => { S.StatsTab = k; S.Save(); });
+            // Today tab: just the date (a "day streak" was confusing: it looked like stats over 5 days)
+            string cap = tab == 0 ? DateTime.Now.ToString("dddd, MMMM d", en)
+                       : tab == 1 ? "since " + sn.CalStart.AddSeconds(-1).ToString("ddd HH:mm", en)
+                       : "since " + sn.FirstDay.ToString("MMM d, yyyy", en);
             if (sn.Ready && cap.Length > 0) Draw.Text(g, cap, Draw.F(10.5f, true), T.Sub, x0 + 2, y + 2);
             y += 26;
             float tw = (w - 3 * 8) / 4;
             string[] vals = { Count(sn.RPrompts[tab]), Count(sn.RMsgs[tab]), Draw.Tok(sn.RTok[tab]), Count(sn.RTools[tab]) };
-            string[] labs = { "messages", "réponses", "tokens", "actions" };
+            string[] labs = { "messages", "replies", "tokens", "tool calls" };
             for (int i = 0; i < 4; i++)
             {
                 var t = new RectangleF(x0 + i * (tw + 8), y, tw, 58); Card(g, t);
@@ -1411,14 +1416,13 @@ namespace CoolTokenUsageRing
                 Draw.Text(g, labs[i], Draw.F(10.5f), T.Sub, t.X + 11, t.Y + 35);
             }
 
-            // ── 7 derniers jours
+            // ── Last 7 days
             y += 58 + 12;
             r = new RectangleF(x0, y, w, 130); Card(g, r);
-            Draw.Text(g, "7 DERNIERS JOURS", Draw.F(10.5f, true), T.Sub, r.X + 14, r.Y + 11);
-            var fr = CultureInfo.GetCultureInfo("fr-FR");
+            Draw.Text(g, "LAST 7 DAYS", Draw.F(10.5f, true), T.Sub, r.X + 14, r.Y + 11);
             int hb = hoverId != null && hoverId.StartsWith("bar") ? int.Parse(hoverId.Substring(3)) : -1;
             if (hb >= 0)
-                Draw.TextR(g, sn.Days[hb].ToString("ddd d MMM", fr) + " · " + Draw.Tok(sn.DayTok[hb]) + " · " + sn.DayMsgs[hb] + " rép.", Draw.F(10.5f, true), T.Text, r.Right - 14, r.Y + 11);
+                Draw.TextR(g, sn.Days[hb].ToString("ddd, MMM d", en) + " · " + Draw.Tok(sn.DayTok[hb]) + " · " + sn.DayMsgs[hb] + " replies", Draw.F(10.5f, true), T.Text, r.Right - 14, r.Y + 11);
             else
                 Draw.TextR(g, Draw.Tok(sn.WeekTok) + " tokens", Draw.F(10.5f, true), T.Accent, r.Right - 14, r.Y + 11);
             long max = Math.Max(1, sn.DayTok.Max());
@@ -1430,30 +1434,30 @@ namespace CoolTokenUsageRing
                 Color c = hb == i ? Draw.Mix(T.Accent, Color.White, 0.15f) : T.Accent;
                 Draw.Fill(g, new RectangleF(bx, top, bw, ah), 4, Draw.A(T.CardHi, 120));
                 Draw.Fill(g, new RectangleF(bx, top + ah - bh, bw, bh), 4, c);
-                string dn = sn.Days[i].ToString("ddd", fr).TrimEnd('.');
+                string dn = sn.Days[i].ToString("ddd", en).TrimEnd('.');
                 Draw.TextC(g, dn, Draw.F(10, i == 6), i == 6 ? T.Accent : T.Sub, bx + bw / 2, top + ah + 7);
                 AddHit(new RectangleF(ax + i * slot, top, slot, ah + 22), "bar" + i, null);
             }
 
-            // ── Semaine (lundi → lundi), même style que la fenêtre de 5 h
+            // ── Week (reset to reset), same style as the 5-hour window
             y += 130 + 10;
             r = new RectangleF(x0, y, w, 82);
             bool real7 = app.P7 >= 0;
-            LimitCard(g, r, "SEMAINE (TOUS LES MODÈLES)", sn, true, real7 ? app.P7 : -1,
-                real7 ? app.R7.AddDays(-7) : sn.CalStart, real7 ? app.R7 : sn.CalEnd, sn.CalTok, sn.CalMsgs, "ddd d MMM, HH:mm", null, null, 7);
+            LimitCard(g, r, "WEEK (ALL MODELS)", sn, true, real7 ? app.P7 : -1,
+                real7 ? app.R7.AddDays(-7) : sn.CalStart, real7 ? app.R7 : sn.CalEnd, sn.CalTok, sn.CalMsgs, "ddd, MMM d, HH:mm", null, null, 7);
 
-            // ── Bouton
-            PrimaryButton(g, new RectangleF(x0, H - 48, w, 36), "", "Ouvrir Claude Code", "ou double-clic sur l'icône", "open", () => app.LaunchClaude());
+            // ── Button
+            PrimaryButton(g, new RectangleF(x0, H - 48, w, 36), "", "Open Claude Code", "or double-click the icon", "open", () => app.LaunchClaude());
         }
 
-        // Carte de limite : vrai % (copie locale du /usage de Claude Code) si connu, sinon estimation
+        // Limit card: real % (local copy of Claude Code's /usage) if known, otherwise an estimate
         void LimitCard(Graphics g, RectangleF r, string title, Snap sn, bool active, double pct, DateTime start, DateTime end,
                        long tok, int msgs, string fmt, string idleTitle, string idleSub, int days = 0)
         {
             Card(g, r);
-            var fr = CultureInfo.GetCultureInfo("fr-FR");
+            var en = CultureInfo.GetCultureInfo("en-US");
             Draw.Text(g, title, Draw.F(10.5f, true), T.Sub, r.X + 14, r.Y + 11);
-            if (!sn.Ready && pct < 0) { Draw.Text(g, "Lecture de tes journaux…", Draw.F(16, true), T.Text, r.X + 14, r.Y + 33); return; }
+            if (!sn.Ready && pct < 0) { Draw.Text(g, "Reading your logs…", Draw.F(16, true), T.Text, r.X + 14, r.Y + 33); return; }
             if (!active)
             {
                 Draw.Text(g, idleTitle, Draw.F(16, true), T.Text, r.X + 14, r.Y + 30);
@@ -1461,38 +1465,38 @@ namespace CoolTokenUsageRing
                 return;
             }
             var now = DateTime.Now;
-            // Même affichage que /usage (« 15:59 » pour un reset à 16:00:00,4)
+            // Same display as /usage ("15:59" for a reset at 16:00:00.4)
             var shown = end.AddSeconds(-1);
             bool ended = pct >= 0 && now >= end;
-            if (ended) Draw.TextR(g, "terminée à " + shown.ToString("HH:mm"), Draw.F(11, true), T.Sub, r.Right - 14, r.Y + 11);
-            else Draw.TextR(g, "réinitialisée dans " + Draw.Dur(end - now), Draw.F(11, true), T.Accent, r.Right - 14, r.Y + 11);
+            if (ended) Draw.TextR(g, "ended at " + shown.ToString("HH:mm"), Draw.F(11, true), T.Sub, r.Right - 14, r.Y + 11);
+            else Draw.TextR(g, "resets in " + Draw.Dur(end - now), Draw.F(11, true), T.Accent, r.Right - 14, r.Y + 11);
             float frac; Color c1 = T.Accent, c2 = T.Accent2;
             var bar = new RectangleF(r.X + 14, r.Y + 58, r.Width - 28, 6);
             if (pct >= 0)
             {
-                float xe = Draw.Text(g, pct.ToString("0.0", fr) + " %",Draw.F(21, true), T.Text, r.X + 13, r.Y + 26);
-                Draw.Text(g, ended ? "utilisés · fenêtre précédente" : "utilisés · " + Draw.Tok(tok) + " tokens", Draw.F(12), T.Sub, xe + 5, r.Y + 35);
+                float xe = Draw.Text(g, pct.ToString("0.0", en) + "%",Draw.F(21, true), T.Text, r.X + 13, r.Y + 26);
+                Draw.Text(g, ended ? "used · previous window" : "used · " + Draw.Tok(tok) + " tokens", Draw.F(12), T.Sub, xe + 5, r.Y + 35);
                 frac = (float)(pct / 100.0);
                 if (ended) { c1 = T.Sub; c2 = T.Sub; }
                 else if (pct >= 90) { c1 = Color.FromArgb(232, 72, 72); c2 = Color.FromArgb(255, 120, 100); }
                 else if (pct >= 75) { c1 = Color.FromArgb(240, 170, 60); c2 = Color.FromArgb(250, 200, 90); }
-                string ago = app.Fetched == DateTime.MinValue ? "" : "à jour " + Ago(now - app.Fetched);
-                if (ended) ago += " · nouvelle fenêtre au prochain message";
+                string ago = app.Fetched == DateTime.MinValue ? "" : "updated " + Ago(now - app.Fetched);
+                if (ended) ago += " · new window at your next message";
                 Draw.Text(g, ago, Draw.F(9.5f), T.Sub, bar.X, bar.Bottom + 2);
             }
             else
             {
                 float xe = Draw.Text(g, Draw.Tok(tok), Draw.F(21, true), T.Text, r.X + 13, r.Y + 26);
-                Draw.Text(g, "tokens · " + msgs + " réponses", Draw.F(12), T.Sub, xe + 5, r.Y + 35);
+                Draw.Text(g, "tokens · " + msgs + " replies", Draw.F(12), T.Sub, xe + 5, r.Y + 35);
                 frac = (float)((now - start).TotalMinutes / Math.Max(1, (end - start).TotalMinutes));
-                Draw.Text(g, "estimation · tape /usage dans Claude Code", Draw.F(9.5f), T.Sub, bar.X, bar.Bottom + 2);
+                Draw.Text(g, "estimate · run /usage in Claude Code", Draw.F(9.5f), T.Sub, bar.X, bar.Bottom + 2);
             }
             Draw.Fill(g, bar, 3, T.CardHi);
             float fw = Math.Max(6, bar.Width * Math.Min(1, frac) * Grow);
             using (var p = Draw.RR(new RectangleF(bar.X, bar.Y, fw, bar.Height), 3))
             using (var b = new LinearGradientBrush(bar, c1, c2, LinearGradientMode.Horizontal)) g.FillPath(b, p);
-            // Traits de jour (carte semaine) : 7 parts de 100/7 ≈ 14,3 %, alignées sur le reset hebdo.
-            // Le trait de fin d'aujourd'hui est plus visible = ce qu'on peut avoir utilisé ce soir pour tenir la semaine.
+            // Day marks (week card): 7 parts of 100/7 ≈ 14.3%, aligned with the weekly reset.
+            // The mark at the end of today stands out = how much can be used by tonight and still last the week.
             if (days > 0)
             {
                 int cur = ended ? -1 : (int)Math.Floor((now - start).TotalMinutes / Math.Max(1, (end - start).TotalMinutes) * days);
@@ -1505,24 +1509,24 @@ namespace CoolTokenUsageRing
                         g.FillRectangle(today ? bt : bs, tx - (today ? 1f : 0.6f), bar.Y - (today ? 3 : 2), today ? 2f : 1.2f, bar.Height + (today ? 6 : 4));
                     }
             }
-            Draw.TextR(g, "reset " + shown.ToString(fmt, fr), Draw.F(9.5f), T.Sub, bar.Right, bar.Bottom + 2);
+            Draw.TextR(g, "resets " + shown.ToString(fmt, en), Draw.F(9.5f), T.Sub, bar.Right, bar.Bottom + 2);
         }
 
-        // Compteur lisible dans une petite tuile : 1 234 · 45,6 k · 1,2 M
+        // Readable counter in a small tile: 1,234 · 45.6k · 1.2M
         static string Count(long n)
         {
-            var fr = CultureInfo.GetCultureInfo("fr-FR");
-            if (n < 10000) return n.ToString("N0", fr);
-            if (n < 1000000) return (n / 1000.0).ToString(n < 100000 ? "0.0" : "0", fr) + " k";
-            return (n / 1000000.0).ToString("0.0", fr) + " M";
+            var en = CultureInfo.GetCultureInfo("en-US");
+            if (n < 10000) return n.ToString("N0", en);
+            if (n < 1000000) return (n / 1000.0).ToString(n < 100000 ? "0.0" : "0", en) + "k";
+            return (n / 1000000.0).ToString("0.0", en) + "M";
         }
 
         static string Ago(TimeSpan t)
         {
-            if (t.TotalMinutes < 1) return "à l'instant";
-            if (t.TotalHours < 1) return "il y a " + (int)t.TotalMinutes + " min";
-            if (t.TotalDays < 1) return "il y a " + (int)t.TotalHours + " h";
-            return "il y a " + (int)t.TotalDays + " j";
+            if (t.TotalMinutes < 1) return "just now";
+            if (t.TotalHours < 1) return (int)t.TotalMinutes + " min ago";
+            if (t.TotalDays < 1) return (int)t.TotalHours + " h ago";
+            return (int)t.TotalDays + " d ago";
         }
 
         void Seg(Graphics g, float right, float cy, string[] opts, int sel, string id, Action<int> pick)
@@ -1557,10 +1561,10 @@ namespace CoolTokenUsageRing
         void PaintSettings(Graphics g)
         {
             var S = app.S; float x0 = 14, w = W - 28;
-            Header(g, "Paramètres", "Thème, ouverture, terminal…", true);
+            Header(g, "Settings", "Theme, opening, terminal…", true);
 
             float y = 64;
-            Draw.Text(g, "THÈME", Draw.F(10.5f, true), T.Sub, x0 + 2, y);
+            Draw.Text(g, "THEME", Draw.F(10.5f, true), T.Sub, x0 + 2, y);
             y += 18;
             int n = Themes.All.Length; float sw = (w - (n - 1) * 8) / n;
             for (int i = 0; i < n; i++)
@@ -1581,11 +1585,11 @@ namespace CoolTokenUsageRing
             }
 
             y += 60;
-            const float RH = 30; // 11 lignes : 30 px chacune pour tenir au-dessus des boutons du bas
+            const float RH = 30; // 11 rows: 30 px each to fit above the bottom buttons
             const int NR = 11;
             var card = new RectangleF(x0, y, w, RH * NR); Card(g, card);
             float lx = x0 + 14, rx = x0 + w - 12;
-            string[] labels = { "Ouvrir le popup", "Délai du survol", "Terminal", "Dossier de départ", "Démarrer avec Windows", "Langue dans la petite flèche", "Cacher « FRA » de la barre", "Reset de la semaine", "Anneau de l'icône", "Verre / flou", "Horloge avec millisecondes" };
+            string[] labels = { "Open the popup", "Hover delay", "Terminal", "Start folder", "Start with Windows", "Language icon in overflow", "Hide Windows language icon", "Weekly reset", "Icon ring", "Glass / blur", "Clock with milliseconds" };
             for (int i = 0; i < NR; i++)
             {
                 float cy = y + RH * i + RH / 2;
@@ -1593,10 +1597,10 @@ namespace CoolTokenUsageRing
                 Draw.Text(g, labels[i], Draw.F(12.5f), T.Text, lx, cy - 9);
             }
             float c0 = y + RH / 2;
-            Seg(g, rx, c0, new[] { "Survol", "Clic" }, S.HoverOpen ? 0 : 1, "open", k => { S.HoverOpen = k == 0; S.Save(); });
+            Seg(g, rx, c0, new[] { "Hover", "Click" }, S.HoverOpen ? 0 : 1, "open", k => { S.HoverOpen = k == 0; S.Save(); });
             int[] delays = { 150, 350, 700 };
             int dsel = S.HoverDelay <= 200 ? 0 : S.HoverDelay <= 500 ? 1 : 2;
-            Seg(g, rx, c0 + RH, new[] { "Rapide", "Normal", "Lent" }, dsel, "delay", k => { S.HoverDelay = delays[k]; S.Save(); });
+            Seg(g, rx, c0 + RH, new[] { "Fast", "Normal", "Slow" }, dsel, "delay", k => { S.HoverDelay = delays[k]; S.Save(); });
             Seg(g, rx, c0 + RH * 2, new[] { "Terminal", "PowerShell" }, S.Terminal == "wt" ? 0 : 1, "term", k => { S.Terminal = k == 0 ? "wt" : "ps"; S.Save(); });
             {
                 float cy = c0 + RH * 3;
@@ -1614,7 +1618,7 @@ namespace CoolTokenUsageRing
             {
                 float cy = c0 + RH * 7;
                 var f = Draw.F(11.5f, true);
-                string[] days = { "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche" };
+                string[] days = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
                 string ds = days[Math.Max(0, Math.Min(6, S.WeekDay))], ts = (S.WeekMin / 60).ToString("00") + ":" + (S.WeekMin % 60).ToString("00");
                 float tw2 = Draw.Measure(g, ts, f).Width + 20, dw2 = Draw.Measure(g, ds, f).Width + 20;
                 var rt = new RectangleF(rx - tw2, cy - 13, tw2, 26);
@@ -1626,15 +1630,15 @@ namespace CoolTokenUsageRing
                 AddHit(rd, "wday", () => app.PickWeekReset(true));
                 AddHit(rt, "wtime", () => app.PickWeekReset(false));
             }
-            // Anneau de l'icône : limite de 5 h (défaut) ou limite de la semaine
-            Seg(g, rx, c0 + RH * 8, new[] { "5 h", "Semaine" }, S.RingWeek ? 1 : 0, "ring", k => { S.RingWeek = k == 1; S.Save(); app.RingChanged(); });
-            Seg(g, rx, c0 + RH * 9, new[] { "Non", "Moyen", "Fort", "Hyprland" }, S.Glass, "glass", k => { S.Glass = k; S.Save(); });
-            // Horloge de la barre des tâches redessinée avec les millisecondes (TaskbarClock)
+            // Icon ring: 5-hour limit (default) or weekly limit
+            Seg(g, rx, c0 + RH * 8, new[] { "5 h", "Week" }, S.RingWeek ? 1 : 0, "ring", k => { S.RingWeek = k == 1; S.Save(); app.RingChanged(); });
+            Seg(g, rx, c0 + RH * 9, new[] { "Off", "Medium", "Strong", "Hyprland" }, S.Glass, "glass", k => { S.Glass = k; S.Save(); });
+            // Taskbar clock redrawn with milliseconds (TaskbarClock)
             Toggle(g, rx, c0 + RH * 10, S.Clock, "clock", () => { S.Clock = !S.Clock; S.Save(); app.ApplyClock(); });
 
             float by = H - 48;
-            SecondaryButton(g, new RectangleF(x0, by, (w - 8) / 2, 36), "", "Langues Windows", "winlang", () => App.Open("ms-settings:regionlanguage"));
-            SecondaryButton(g, new RectangleF(x0 + (w + 8) / 2, by, (w - 8) / 2, 36), "", "Quitter", "quit", () => app.Quit());
+            SecondaryButton(g, new RectangleF(x0, by, (w - 8) / 2, 36), "", "Windows languages", "winlang", () => App.Open("ms-settings:regionlanguage"));
+            SecondaryButton(g, new RectangleF(x0 + (w + 8) / 2, by, (w - 8) / 2, 36), "", "Quit", "quit", () => app.Quit());
         }
 
         Hit HitAt(Point p)
@@ -1663,16 +1667,16 @@ namespace CoolTokenUsageRing
         public void HideNow() { anim.Stop(); Hide(); Page = "usage"; hoverId = null; }
     }
 
-    // ───────────────────────────── Horloge de la barre des tâches (millisecondes) ─────────────────────────────
-    // Petite fenêtre posée PILE sur l'horloge de Windows 11 (TextBlocks « TimeInnerTextBlock » / « DateInnerTextBlock »
-    // de Shell_TrayWnd, trouvés par UI Automation) qui la redessine avec les millisecondes : « 16:05:09,123 » + la date.
-    // - transparente aux clics : survol, info-bulle et clic (calendrier) vont à la vraie horloge dessous ;
-    // - fond refait à chaque image depuis le liseré de 1 px AUTOUR de la fenêtre (interpolation de Coons) : suit le
-    //   survol de Windows, et la fenêtre reste visible sur les captures d'écran (pas de WDA_EXCLUDEFROMCAPTURE) ;
-    // - toujours juste au-dessus de la barre des tâches dans l'ordre Z ; cachée en plein écran et session verrouillée.
-    // Police mesurée sur la vraie horloge le 2026-12-08 : Segoe UI 21,25 px à 175 % (= 12,15 px × échelle),
-    // lissage gris, TextContrast 0, calée à droite des TextBlocks (−0,25 px) et centrée dans leur hauteur (+0,25 px).
-    // PIÈGE : FindFirst (vue « contrôle ») ne trouve PAS ces TextBlocks → parcours brut (RawViewWalker) en largeur.
+    // ───────────────────────────── Taskbar clock (milliseconds) ─────────────────────────────
+    // Small window placed EXACTLY over the Windows 11 clock ("TimeInnerTextBlock" / "DateInnerTextBlock" TextBlocks
+    // of Shell_TrayWnd, found by UI Automation), which redraws it with milliseconds: "16:05:09.123" + the date.
+    // - click-through: hover, tooltip and click (calendar) go to the real clock below;
+    // - background rebuilt on each frame from the 1 px outline AROUND the window (Coons interpolation): it follows
+    // the Windows hover effect, and the window stays visible in screenshots (no WDA_EXCLUDEFROMCAPTURE);
+    // - always just above the taskbar in the Z order; hidden in full screen and when the session is locked.
+    // Font measured on the real clock on 2026-12-08: Segoe UI 21.25 px at 175% (= 12.15 px × scale),
+    // gray smoothing, TextContrast 0, right-aligned to the TextBlocks (−0.25 px) and centered in their height (+0.25 px).
+    // PITFALL: FindFirst ("control" view) does NOT find these TextBlocks → raw breadth-first walk (RawViewWalker).
     sealed class TaskbarClock : NativeWindow
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
@@ -1695,7 +1699,7 @@ namespace CoolTokenUsageRing
         [DllImport("kernel32.dll")] static extern void GetSystemTimePreciseAsFileTime(out long ft);
         [StructLayout(LayoutKind.Sequential)] struct BMIH { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
 
-        // Image 32 bits (DIB « haut en bas », BGRA) sélectionnée dans un DC mémoire
+        // 32-bit image (top-down DIB, BGRA) selected into a memory DC
         sealed class Surface : IDisposable
         {
             public readonly int W, H; public readonly IntPtr Dc, Px; readonly IntPtr bmp, old;
@@ -1712,7 +1716,7 @@ namespace CoolTokenUsageRing
             public void Dispose() { SelectObject(Dc, old); DeleteObject(bmp); DeleteDC(Dc); }
         }
 
-        // Où Windows dessine son horloge (pixels physiques), relevé en arrière-plan par UI Automation
+        // Where Windows draws its clock (physical pixels), located in the background by UI Automation
         sealed class Spot
         {
             public IntPtr Tray; public Rectangle TrayRect, Time, Date, Button; public int LeftLimit;
@@ -1730,9 +1734,9 @@ namespace CoolTokenUsageRing
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 100 };
         bool on, shown, light, fullscreen, missLogged;
-        Spot laid; Rectangle win;                     // relevé utilisé pour la mise en page + rectangle de la fenêtre (écran)
+        Spot laid; Rectangle win;                     // location used for the layout + window rectangle (screen)
         Surface frame, ring; Bitmap maskBmp; byte[] baseBuf, workBuf, maskBuf, ringBuf, ringPrev;
-        // Mélange du texte : sRGB ↔ lumière linéaire, et couverture → opacité (contraste renforcé de DirectWrite)
+        // Text blending: sRGB ↔ linear light, and coverage → opacity (DirectWrite enhanced contrast)
         static readonly float[] ToLin = MakeToLin();
         static readonly byte[] ToSrgb = MakeToSrgb();
         readonly float[] alphaLut = new float[256];
@@ -1741,7 +1745,7 @@ namespace CoolTokenUsageRing
         Rectangle monitor;
         Color ink = Color.White;
         static readonly StringFormat SF = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
-        // statistiques (mode test --horloge et journal)
+        // statistics (--clock test mode and log)
         public int Frames, Caps; public double FrameMs, PreMs, CapMs, DrawMs, PushMs;
 
         public TaskbarClock() { timer.Tick += (o, e) => Frame(); }
@@ -1757,16 +1761,16 @@ namespace CoolTokenUsageRing
             {
                 var cp = new CreateParams
                 {
-                    Caption = "Horloge Cool Token Usage Ring",
+                    Caption = "Cool Token Usage Ring clock",
                     Style = unchecked((int)0x80000000), // WS_POPUP
-                    // LAYERED | TRANSPARENT (clics traversants) | TOOLWINDOW | NOACTIVATE | TOPMOST
+                    // LAYERED | TRANSPARENT (click-through) | TOOLWINDOW | NOACTIVATE | TOPMOST
                     ExStyle = 0x80000 | 0x20 | 0x80 | 0x08000000 | 0x8,
                 };
                 CreateHandle(cp);
             }
             running = true;
             int g = ++gen;
-            new Thread(() => FinderLoop(g)) { IsBackground = true, Name = "Horloge : UI Automation" }.Start();
+            new Thread(() => FinderLoop(g)) { IsBackground = true, Name = "Clock: UI Automation" }.Start();
             timer.Interval = 100; timer.Start();
         }
 
@@ -1779,7 +1783,7 @@ namespace CoolTokenUsageRing
             spot = null; laid = null;
         }
 
-        // ── Relevé UI Automation (fil d'arrière-plan : un explorateur occupé ne bloque jamais l'interface)
+        // ── UI Automation lookup (background thread: a busy Explorer never blocks the interface)
         UIA.AutomationElement elTime, elDate, elBtn; IntPtr elTray;
 
         void FinderLoop(int g)
@@ -1788,9 +1792,9 @@ namespace CoolTokenUsageRing
             {
                 Spot s = null;
                 try { s = Locate(); }
-                catch (Exception ex) { elTime = null; if (!missLogged) { missLogged = true; App.Log("Horloge : UI Automation a échoué (" + ex.GetType().Name + " : " + ex.Message + ")"); } }
+                catch (Exception ex) { elTime = null; if (!missLogged) { missLogged = true; App.Log("Clock: UI Automation failed (" + ex.GetType().Name + ": " + ex.Message + ")"); } }
                 if (g != gen) break;
-                if (s == null && !missLogged) { missLogged = true; App.Log("Horloge : horloge de Windows introuvable (TimeInnerTextBlock)"); }
+                if (s == null && !missLogged) { missLogged = true; App.Log("Clock: Windows clock not found (TimeInnerTextBlock)"); }
                 spot = s;
                 wake.WaitOne(s == null ? 2000 : 500);
             }
@@ -1800,7 +1804,7 @@ namespace CoolTokenUsageRing
         {
             IntPtr tray = FindWindow("Shell_TrayWnd", null);
             if (tray == IntPtr.Zero) { elTime = null; return null; }
-            Native.RECT tr; GetWindowRect(tray, out tr); // AVANT les rectangles UIA : sert à suivre la barre qui glisse
+            Native.RECT tr; GetWindowRect(tray, out tr); // BEFORE the UIA rectangles: used to follow the sliding taskbar
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 if (elTime == null || elTray != tray) Find(tray);
@@ -1809,23 +1813,23 @@ namespace CoolTokenUsageRing
                 {
                     var s = new Spot { Tray = tray, TrayRect = Rectangle.FromLTRB(tr.L, tr.T, tr.R, tr.B), Time = Rect(elTime) };
                     s.Date = elDate != null ? Rect(elDate) : Rectangle.Empty;
-                    if (s.Time.Width <= 0 || s.Time.Height <= 0) return null; // horloge masquée
-                    // Limite à gauche : bord droit du premier bouton voisin (batterie, volume…) à ne pas recouvrir
+                    if (s.Time.Width <= 0 || s.Time.Height <= 0) return null; // clock hidden
+                    // Left limit: right edge of the first neighboring button (battery, volume…), not to be covered
                     var btn = elBtn != null ? Rect(elBtn) : Rectangle.Empty;
                     s.Button = btn;
                     int left =Math.Min(s.Time.Left, s.Date.IsEmpty ? int.MaxValue : s.Date.Left);
-                    s.LeftLimit = btn.IsEmpty ? left - s.Time.Height : btn.Left - s.Time.Height; // à défaut : marge d'une ligne
+                    s.LeftLimit = btn.IsEmpty ? left - s.Time.Height : btn.Left - s.Time.Height; // otherwise: a margin of one line
                     var w = UIA.TreeWalker.RawViewWalker;
                     var p = elBtn != null ? w.GetPreviousSibling(elBtn) : null;
                     for (int i = 0; p != null && i < 8; i++, p = w.GetPreviousSibling(p))
                     {
                         var r = Rect(p);
-                        if (r.Width <= 0 || r.Height <= 0 || r.Right > left) continue; // ex. l'élément de 430 px qui chevauche tout
+                        if (r.Width <= 0 || r.Height <= 0 || r.Right > left) continue; // e.g. the 430 px element that overlaps everything
                         s.LeftLimit = r.Right; break;
                     }
                     return s;
                 }
-                catch (Exception) { elTime = null; } // élément disparu (explorateur relancé…) : on recherche une fois
+                catch (Exception) { elTime = null; } // element gone (Explorer restarted…): search again once
             }
             return null;
         }
@@ -1861,11 +1865,11 @@ namespace CoolTokenUsageRing
             return Rectangle.FromLTRB((int)Math.Round(r.Left), (int)Math.Round(r.Top), (int)Math.Round(r.Right), (int)Math.Round(r.Bottom));
         }
 
-        // ── Mise en page (quand l'horloge de Windows bouge, change de taille ou de thème)
+        // ── Layout (when the Windows clock moves, changes size or theme)
         static string MakeTimeFormat()
         {
             var ci = CultureInfo.CurrentCulture;
-            string p = ci.DateTimeFormat.LongTimePattern, ms = "'.'fff"; // toujours un point, pas la virgule de Windows
+            string p = ci.DateTimeFormat.LongTimePattern, ms = "'.'fff"; // always a dot, not the Windows decimal separator
             int i = p.LastIndexOf("ss", StringComparison.Ordinal);
             if (i < 0)
             {
@@ -1905,10 +1909,10 @@ namespace CoolTokenUsageRing
             using (var g = Graphics.FromHwnd(IntPtr.Zero))
             {
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
-                // Chiffres à chasse fixe dans Segoe UI : la largeur ne bouge pas d'une image à l'autre (AM/PM : remesuré à chaque relevé)
+                // Fixed-width digits in Segoe UI: the width does not change between frames (AM/PM: measured again at each lookup)
                 wT =g.MeasureString(now.ToString(timeFmt, CultureInfo.CurrentCulture), fDate, PointF.Empty, SF).Width;
                 wD = s.Date.IsEmpty ? 0 : g.MeasureString(dateStr, fDate, PointF.Empty, SF).Width;
-                // Trop large pour la place (heure 12 h, grand texte…) : on réduit la ligne de l'heure seulement
+                // Too wide for the space (12-hour time, large text…): only the time line is shrunk
                 float avail = right - limit, tsize = wT > avail ? Math.Max(size * 0.6f, size * avail / wT) : size;
                 if (fTime == null || Math.Abs(fTime.Size - tsize) > 0.01f) { if (fTime != null) fTime.Dispose(); fTime = new Font("Segoe UI", tsize, GraphicsUnit.Pixel); }
                 if (tsize != size) wT = g.MeasureString(now.ToString(timeFmt, CultureInfo.CurrentCulture), fTime, PointF.Empty, SF).Width;
@@ -1921,9 +1925,9 @@ namespace CoolTokenUsageRing
             rTime = new RectangleF(0, s.Time.Top - T + 0.25f, right - L, s.Time.Height);
             rDate = s.Date.IsEmpty ? RectangleF.Empty : new RectangleF(0, s.Date.Top - T + 0.25f, right - L, s.Date.Height);
             light = LightTaskbar();
-            ink = light ? Color.FromArgb(228, 0, 0, 0) : Color.White; // TextFillColorPrimary de WinUI (clair : #E4000000)
-            // Texte clair sur fond sombre : mélange en lumière linéaire (comme DirectWrite, il « grossit » le texte).
-            // Texte sombre (barre claire, non vérifié) : le mélange linéaire l'amincirait → mélange sRGB classique.
+            ink = light ? Color.FromArgb(228, 0, 0, 0) : Color.White; // WinUI TextFillColorPrimary (light: #E4000000)
+            // Light text on a dark background: blended in linear light (like DirectWrite, it thickens the text).
+            // Dark text (light taskbar, not verified): linear blending would thin it → classic sRGB blending.
             linearBlend = !light;
             for (int c = 0; c < 256; c++)
             {
@@ -1941,7 +1945,7 @@ namespace CoolTokenUsageRing
                 maskBuf = new byte[baseBuf.Length];
                 ringBuf = new byte[ring.W * ring.H * 4];
             }
-            ringPrev = null; // fond à refaire
+            ringPrev = null; // background must be rebuilt
             laid = s;
             return true;
         }
@@ -1953,10 +1957,10 @@ namespace CoolTokenUsageRing
             if (ring != null) { ring.Dispose(); ring = null; }
         }
 
-        // ── Texte « à la DirectWrite ». GDI+ seul donnait un texte MAIGRE : 19,8 % d'encre en moins que l'horloge de
-        // Windows (mesuré le 2026-12-08). Correction ajustée sur une
-        // capture de la vraie horloge : masque de couverture GDI+ (blanc sur noir), contraste renforcé k = 1 (la valeur
-        // par défaut de DirectWrite) puis mélange en lumière linéaire → 100,5 % de l'encre de Windows.
+        // ── DirectWrite-like text. GDI+ alone gave THIN text: 19.8% less ink than the Windows clock
+        // (measured on 2026-12-08). Correction fitted to a
+        // capture of the real clock: GDI+ coverage mask (white on black), enhanced contrast k = 1 (DirectWrite's
+        // default value), then blending in linear light → 100.5% of the ink of the Windows clock.
         const float EnhancedContrast = 1f;
 
         static float[] MakeToLin()
@@ -1965,7 +1969,7 @@ namespace CoolTokenUsageRing
             for (int i = 0; i < 256; i++) { double v = i / 255.0; t[i] = (float)(v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4)); }
             return t;
         }
-        static byte[] MakeToSrgb() // lumière linéaire (0..1, 4096 pas) → sRGB 0..255
+        static byte[] MakeToSrgb() // linear light (0..1, 4096 steps) → sRGB 0..255
         {
             var t = new byte[4096];
             for (int i = 0; i < 4096; i++)
@@ -1976,7 +1980,7 @@ namespace CoolTokenUsageRing
             return t;
         }
 
-        // Dessine le texte dans buf (BGRA, taille de la fenêtre), calé à droite et centré dans r
+        // Draws the text into buf (BGRA, window size), right-aligned and vertically centered in r
         void DrawText(byte[] buf, string text, Font f, RectangleF r)
         {
             int W = win.Width, H = win.Height;
@@ -2013,7 +2017,7 @@ namespace CoolTokenUsageRing
             }
         }
 
-        // ── Une image
+        // ── One frame
         void Frame()
         {
             if (!on) return;
@@ -2022,7 +2026,7 @@ namespace CoolTokenUsageRing
             var s = spot;
             if (s == null || !IsWindow(s.Tray)) { HideOverlay(); return; }
 
-            if (now >= nextSlow) // vérifications lentes : plein écran, verrouillage, thème clair/sombre, écran
+            if (now >= nextSlow) // slow checks: full screen, lock, light/dark theme, screen
             {
                 nextSlow = now.AddMilliseconds(250);
                 fullscreen = Fullscreen(s);
@@ -2032,16 +2036,16 @@ namespace CoolTokenUsageRing
             if (fullscreen || !Native.IsWindowVisible(s.Tray)) { HideOverlay(); return; }
             if (!s.Same(laid) && !Layout(s)) { HideOverlay(); return; }
 
-            // La barre a bougé depuis le relevé (masquage automatique qui glisse…) : on la suit et on redemande un relevé
+            // The taskbar moved since the lookup (auto-hide sliding…): follow it and ask for a new lookup
             Native.RECT tr; GetWindowRect(s.Tray, out tr);
             int dx = tr.L - laid.TrayRect.Left, dy = tr.T - laid.TrayRect.Top;
             if (dx != 0 || dy != 0) wake.Set();
             var pos = new Rectangle(win.X + dx, win.Y + dy, win.Width, win.Height);
             if (!monitor.Contains(pos)) { HideOverlay(); return; }
 
-            // Liseré de 1 px autour de la fenêtre (ce que Windows affiche à côté : fond, survol, appui).
-            // La capture coûte ~5,5 ms (DWM recopie l'image, mesuré le 2026-12-08) → seulement quand il peut changer :
-            // souris sur l'horloge (survol / appui, + 0,6 s pour le fondu de Windows), sinon 2 fois par seconde.
+            // 1 px outline around the window (what Windows shows next to it: background, hover, press).
+            // The capture costs ~5.5 ms (DWM copies the image, measured on 2026-12-08) → only when it may change:
+            // mouse over the clock (hover / press, + 0.6 s for the Windows fade), otherwise twice per second.
             double t0 = sw.Elapsed.TotalMilliseconds; PreMs += t0;
             var hot = laid.Button.IsEmpty ? pos : laid.Button; hot.Offset(dx, dy); hot.Inflate(6, 6);
             if (hot.Contains(Cursor.Position)) hotUntil = now.AddMilliseconds(600);
@@ -2060,7 +2064,7 @@ namespace CoolTokenUsageRing
             var t = PreciseNow();
             if (t.Date != dateDay) { dateDay = t.Date; dateStr = t.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern, CultureInfo.CurrentCulture); BuildBase(); }
 
-            // Image : fond + date (en cache) puis l'heure avec les millisecondes
+            // Image: background + date (cached), then the time with milliseconds
             Buffer.BlockCopy(baseBuf, 0, workBuf, 0, baseBuf.Length);
             DrawText(workBuf, t.ToString(timeFmt, CultureInfo.CurrentCulture), fTime, rTime);
             Marshal.Copy(workBuf, 0, frame.Px, workBuf.Length);
@@ -2072,7 +2076,7 @@ namespace CoolTokenUsageRing
             PushMs += sw.Elapsed.TotalMilliseconds - t2;
             if (!shown) { Native.ShowWindow(Handle, 4 /*SW_SHOWNOACTIVATE*/); shown = true; timer.Interval = 15; }
 
-            // Ordre Z : juste au-dessus de la barre (un clic sur la barre la remonte tout en haut)
+            // Z order: just above the taskbar (clicking the taskbar brings it to the very top)
             IntPtr prev = GetWindow(s.Tray, 3 /*GW_HWNDPREV*/);
             if (prev != Handle && !SetWindowPos(Handle, prev == IntPtr.Zero ? new IntPtr(-1) : prev, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200))
                 SetWindowPos(Handle, new IntPtr(-1) /*HWND_TOPMOST*/, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200);
@@ -2084,14 +2088,14 @@ namespace CoolTokenUsageRing
         {
             if (shown && Handle != IntPtr.Zero) Native.ShowWindow(Handle, 0 /*SW_HIDE*/);
             shown = false;
-            if (on) timer.Interval = 250; // en attente : on regarde 4 fois par seconde si elle doit revenir
+            if (on) timer.Interval = 250; // waiting: check 4 times per second whether it should come back
         }
 
-        // Plein écran (jeu, vidéo, F11…) ou session verrouillée : la barre est cachée, l'horloge aussi
+        // Full screen (game, video, F11…) or locked session: the taskbar is hidden, so is the clock
         bool Fullscreen(Spot s)
         {
             int st;
-            if (SHQueryUserNotificationState(out st) == 0 && (st == 1 /*verrouillé, écran de veille*/ || st == 3 /*Direct3D exclusif*/)) return true;
+            if (SHQueryUserNotificationState(out st) == 0 && (st == 1 /*locked, screen saver*/ || st == 3 /*exclusive Direct3D*/)) return true;
             IntPtr fg = Native.GetForegroundWindow();
             if (fg == IntPtr.Zero || fg == Handle || ShellClasses.Contains(Native.ClassOf(fg))) return false;
             Native.RECT r;
@@ -2100,7 +2104,7 @@ namespace CoolTokenUsageRing
             return r.L <= mon.Left && r.T <= mon.Top && r.R >= mon.Right && r.B >= mon.Bottom;
         }
 
-        // Le liseré a-t-il changé ? Seulement le BORD : l'intérieur de la capture, c'est notre propre fenêtre
+        // Has the outline changed? Only the EDGE: the inside of the capture is our own window
         bool RingSame()
         {
             int RW = ring.W, RH = ring.H;
@@ -2110,8 +2114,8 @@ namespace CoolTokenUsageRing
         }
         bool PxEq(int i) { i *= 4; return ringBuf[i] == ringPrev[i] && ringBuf[i + 1] == ringPrev[i + 1] && ringBuf[i + 2] == ringPrev[i + 2]; }
 
-        // Fond SANS le texte de Windows : surface de Coons tendue sur le liseré (exacte pour un fond uni, un dégradé
-        // ou le rectangle de survol dont les bords verticaux traversent la fenêtre), puis la date par-dessus
+        // Background WITHOUT the Windows text: Coons surface stretched over the outline (exact for a plain background,
+        // a gradient, or the hover rectangle whose vertical edges cross the window), then the date on top
         void BuildBase()
         {
             if (ringPrev == null || ringPrev.Length != ringBuf.Length) ringPrev = new byte[ringBuf.Length];
@@ -2148,7 +2152,7 @@ namespace CoolTokenUsageRing
         public Snap Snap = new Snap();
         public int SessionsOpen, SessionsBusy;
 
-        // Vrais chiffres du /usage, que Claude Code garde en cache dans ~/.claude.json (cachedUsageUtilization)
+        // Real /usage numbers, cached by Claude Code in ~/.claude.json (cachedUsageUtilization)
         public double P5 = -1, P7 = -1;
         public DateTime R5 = DateTime.MinValue, R7 = DateTime.MinValue, Fetched = DateTime.MinValue;
         DateTime claudeJsonMtime = DateTime.MinValue, lastReal = DateTime.MinValue;
@@ -2166,7 +2170,7 @@ namespace CoolTokenUsageRing
             using (var sr = new StreamReader(fs, Encoding.UTF8)) return sr.ReadToEnd();
         }
 
-        // Deux sources : la barre d'état (après chaque message, la plus fraîche) et la copie du /usage dans ~/.claude.json
+        // Two sources: the status line (after each message, the freshest) and the copy of /usage in ~/.claude.json
         bool ReadReal()
         {
             lastReal = DateTime.Now;
@@ -2214,7 +2218,7 @@ namespace CoolTokenUsageRing
             return true;
         }
 
-        // La lecture la plus récente gagne (barre d'état ou cache du /usage)
+        // The most recent reading wins (status line or /usage cache)
         void Merge()
         {
             var all = new[] { fromLive, fromCache }.OrderByDescending(r => r.At).ToList();
@@ -2225,7 +2229,7 @@ namespace CoolTokenUsageRing
             Scanner.RealR5 = R5; Scanner.RealR7 = R7;
         }
 
-        // Format de la barre d'état : "five_hour": { "used_percentage": 41.2, "resets_at": 1796… (secondes) ou "2026-…" }
+        // Status line format: "five_hour": { "used_percentage": 41.2, "resets_at": 1796… (seconds) or "2026-…" }
         public static bool LiveWindow(string json, string key, out double p, out DateTime r)
         {
             p = -1; r = DateTime.MinValue;
@@ -2280,11 +2284,11 @@ namespace CoolTokenUsageRing
 
         public Popup PreviewPopup { get { return popup; } }
 
-        // Chiffres INVENTÉS, pour les captures d'écran : aucun fichier lu
+        // MADE-UP numbers, for the screenshots: no file is read
         void Demo()
         {
             var now = DateTime.Now;
-            S = new Settings { Folder = @"C:\Projets" };
+            S = new Settings { Folder = @"C:\Projects" };
             P5 = 42.3; R5 = now.AddHours(2).AddMinutes(13); P7 = 31.8; R7 = now.Date.AddDays(4).AddHours(9); Fetched = now.AddMinutes(-2);
             SessionsOpen = 2; SessionsBusy = 1;
             var s = new Snap { Ready = true, BlockActive = true, BlockStart = R5.AddHours(-5), BlockEnd = R5, BlockTok = 1240000, BlockMsgs = 164 };
@@ -2311,34 +2315,34 @@ namespace CoolTokenUsageRing
         {
             Scanner.WeekDay = S.WeekDay; Scanner.WeekMin = S.WeekMin;
             popup = new Popup(this);
-            var h = popup.Handle; // crée le handle (marshalling vers l'UI)
+            var h = popup.Handle; // creates the handle (marshalling to the UI)
             ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
             ReadReal();
 
-            // Icône Claude (pas d'info-bulle : le popup la remplace)
+            // Main icon (no tooltip: the popup replaces it)
             claude.Text = "";
             claude.MouseMove += (o, e) => OnClaudeMove();
             claude.MouseClick += (o, e) =>
             {
                 if (e.Button != MouseButtons.Left) return;
                 clickTimer.Stop();
-                // Ouvert par le SURVOL → le clic l'épingle (il reste ouvert) au lieu de le fermer :
-                // sinon un clic juste après l'ouverture au survol le refermait aussitôt.
+                // Opened by HOVER → a click pins it (it stays open) instead of closing it:
+                // otherwise a click right after opening on hover closed it immediately.
                 if (popup.Visible && !pinned) { pinned = true; hoverPending = false; popup.Invalidate(); }
-                // Déjà épinglé → on ferme (et pas de réouverture au survol tant que la souris reste dessus)
+                // Already pinned → close it (and do not reopen on hover while the mouse stays on it)
                 else if (popup.Visible) { popup.HideNow(); pinned = false; hoverPending = false; noHover = true; }
-                // Fermé → ouverture IMMÉDIATE (avant : attente du délai de double-clic, ~0,5 s).
-                // Un double-clic referme le popup puis lance Claude Code (MouseDoubleClick).
+                // Closed → opens IMMEDIATELY (before: waited for the double-click delay, ~0.5 s).
+                // A double-click closes the popup, then starts Claude Code (MouseDoubleClick).
                 else ShowPopup(true);
             };
             claude.MouseDoubleClick += (o, e) => { if (e.Button == MouseButtons.Left) { clickTimer.Stop(); popup.HideNow(); LaunchClaude(); } };
-            claudeMenu.Items.Add("Nouvelle session Claude Code", null, (o, e) => LaunchClaude());
-            claudeMenu.Items.Add("Afficher la session ouverte", null, (o, e) => OpenOrFocusClaude());
-            claudeMenu.Items.Add("Afficher l'utilisation", null, (o, e) => ShowPopup(true));
-            claudeMenu.Items.Add("Paramètres", null, (o, e) => { ShowPopup(true); popup.Page = "settings"; popup.Invalidate(); });
+            claudeMenu.Items.Add("New Claude Code session", null, (o, e) => LaunchClaude());
+            claudeMenu.Items.Add("Show the open session", null, (o, e) => OpenOrFocusClaude());
+            claudeMenu.Items.Add("Show usage", null, (o, e) => ShowPopup(true));
+            claudeMenu.Items.Add("Settings", null, (o, e) => { ShowPopup(true); popup.Page = "settings"; popup.Invalidate(); });
             claudeMenu.Items.Add(new ToolStripSeparator());
-            claudeMenu.Items.Add("Quitter Cool Token Usage Ring", null, (o, e) => Quit());
+            claudeMenu.Items.Add("Quit Cool Token Usage Ring", null, (o, e) => Quit());
             claudeMenu.Opening += (o, e) => popup.HideNow();
             claude.ContextMenuStrip = claudeMenu;
 
@@ -2349,7 +2353,7 @@ namespace CoolTokenUsageRing
                 ShowPopup(true);
             };
 
-            // Icône de langue (rangée dans la flèche)
+            // Language icon (kept in the overflow menu)
             lang.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) Native.ShowMenu(lang); };
             langMenu.Opening += (o, e) => BuildLangMenu();
             lang.ContextMenuStrip = langMenu;
@@ -2375,12 +2379,12 @@ namespace CoolTokenUsageRing
             Refresh(true);
         }
 
-        // ── Icônes
+        // ── Icons
         void UpdateClaudeIcon(bool force)
         {
             int rem = RingPct();
             int state = SessionsBusy > 0 ? 2 : SessionsOpen > 0 ? 1 : 0;
-            int frame = state == 2 ? (int)((uint)Environment.TickCount / 90 % 40) : 0; // animation quand Claude travaille
+            int frame = state == 2 ? (int)((uint)Environment.TickCount / 90 % 40) : 0; // animation while Claude is working
             bool light = LightTaskbar();
             int key = Theme.Accent.ToArgb() ^ (state << 1) ^ ((rem + 2) << 3) ^ (frame << 11) ^ (light ? 1 << 20 : 0) ^ (S.RingWeek ? 1 << 21 : 0);
             if (!force && key == sparkKey) return;
@@ -2389,15 +2393,15 @@ namespace CoolTokenUsageRing
                 SetIcon(claude, bmp, ref claudeHicon);
         }
 
-        // Ce qui est UTILISÉ de la limite de 5 h, en % (−1 = inconnu) — l'anneau se remplit comme la barre du popup
+        // How much of the 5-hour limit is USED, in % (−1 = unknown); the ring fills up like the popup's bar
         public int Remaining5h()
         {
             if (P5 < 0) return -1;
-            if (DateTime.Now >= R5) return 0; // fenêtre terminée : rien d'utilisé
+            if (DateTime.Now >= R5) return 0; // window ended: nothing used
             return Math.Max(0, Math.Min(100, (int)Math.Round(P5)));
         }
 
-        // Ce qui est UTILISÉ de la limite de la semaine, en % (−1 = inconnu)
+        // How much of the weekly limit is USED, in % (−1 = unknown)
         public int UsedWeek()
         {
             if (P7 < 0) return -1;
@@ -2405,13 +2409,13 @@ namespace CoolTokenUsageRing
             return Math.Max(0, Math.Min(100, (int)Math.Round(P7)));
         }
 
-        // % affiché par l'anneau de l'icône : 5 h par défaut, semaine si le réglage est activé
+        // % shown by the icon ring: 5-hour by default, week if the setting is on
         public int RingPct() { return S.RingWeek ? UsedWeek() : Remaining5h(); }
 
         public void RingChanged() { UpdateClaudeIcon(true); }
 
-        // Icône : anneau extérieur = part utilisée des 5 h (ou de la semaine, réglage RingWeek) ; centre = activité de Claude
-        //   state 2 (travaille) : arc orange qui tourne · 1 (attend) : pastille orange fixe · 0 (aucune session) : pastille grise
+        // Icon: outer ring = used share of the 5-hour limit (or of the week, RingWeek setting); center = Claude's activity
+        // state 2 (working): spinning orange arc · 1 (waiting): steady orange dot · 0 (no session): gray dot
         public Bitmap MakeClaudeIcon(int sz, int rem, int state, float angle, bool light)
         {
             var bmp = new Bitmap(sz, sz);
@@ -2419,20 +2423,20 @@ namespace CoolTokenUsageRing
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 float c = sz / 2f;
-                Color track = light ? Color.FromArgb(85, 0, 0, 0) : Color.FromArgb(105, 255, 255, 255); // fond de l'anneau bien visible
+                Color track = light ? Color.FromArgb(85, 0, 0, 0) : Color.FromArgb(105, 255, 255, 255); // clearly visible ring background
 
                 float th = Math.Max(2.5f, sz * 0.14f), rr = c - th / 2 - 0.2f;
                 var ring = new RectangleF(c - rr, c - rr, rr * 2, rr * 2);
                 using (var p = new Pen(track, th)) g.DrawEllipse(p, ring);
                 if (rem > 0)
                 {
-                    // rem = % utilisé : vert < 50, orange < 80, rouge au-delà ; au moins un petit bout visible
+                    // rem = % used: green < 50, orange < 80, red above; always at least a small visible piece
                     Color col = rem < 50 ? Color.FromArgb(80, 210, 120) : rem < 80 ? Color.FromArgb(245, 170, 60) : Color.FromArgb(235, 75, 70);
                     using (var p = new Pen(col, th) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                         g.DrawArc(p, ring, -90, Math.Max(14f, 360f * rem / 100f));
                 }
 
-                float inner = rr - th * 1.25f; // place disponible au centre
+                float inner = rr - th * 1.25f; // space available in the center
                 if (state == 2)
                 {
                     float t2 = Math.Max(2.5f, sz * 0.14f), r2 = inner - t2 / 2;
@@ -2483,8 +2487,8 @@ namespace CoolTokenUsageRing
             int key = id ^ (light ? 0x10000 : 0);
             if (!force && key == langKey) return;
             langKey = key;
-            string code = "??", name = "Langue du clavier";
-            try { var ci = new CultureInfo(id); code = ci.TwoLetterISOLanguageName.ToUpperInvariant(); name = ci.DisplayName; } catch { }
+            string code = "??", name = "Keyboard language";
+            try { var ci = new CultureInfo(id); code = ci.TwoLetterISOLanguageName.ToUpperInvariant(); name = ci.EnglishName; } catch { }
             int sz = SystemInformation.SmallIconSize.Width;
             using (var bmp = new Bitmap(sz, sz))
             {
@@ -2499,13 +2503,13 @@ namespace CoolTokenUsageRing
                 }
                 SetIcon(lang, bmp, ref langHicon);
             }
-            string tip = name + " — clic pour changer";
+            string tip = name + " - click to change";
             lang.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }
 
         public void ApplyLangIcon() { lang.Visible = S.LangIcon; }
 
-        // Horloge de la barre des tâches avec les millisecondes (réglage « Horloge avec millisecondes »)
+        // Taskbar clock with milliseconds ("Clock with milliseconds" setting)
         TaskbarClock clock;
         public void ApplyClock()
         {
@@ -2519,15 +2523,15 @@ namespace CoolTokenUsageRing
             int cur = CurrentLangId();
             foreach (InputLanguage il in InputLanguage.InstalledInputLanguages)
             {
-                var it = new ToolStripMenuItem(il.Culture.DisplayName + "   ·   " + il.LayoutName);
+                var it = new ToolStripMenuItem(il.Culture.EnglishName + "   ·   " + il.LayoutName);
                 it.Checked = ((int)((long)il.Handle & 0xFFFF)) == cur;
                 var hkl = il.Handle;
                 it.Click += (o, e) => SwitchLang(hkl);
                 langMenu.Items.Add(it);
             }
             langMenu.Items.Add(new ToolStripSeparator());
-            langMenu.Items.Add("Paramètres de langue…", null, (o, e) => Open("ms-settings:regionlanguage"));
-            langMenu.Items.Add("Astuce : Windows + Espace", null, null).Enabled = false;
+            langMenu.Items.Add("Language settings…", null, (o, e) => Open("ms-settings:regionlanguage"));
+            langMenu.Items.Add("Tip: Windows + Space", null, null).Enabled = false;
         }
 
         void SwitchLang(IntPtr hkl)
@@ -2555,7 +2559,7 @@ namespace CoolTokenUsageRing
             lastFg = fg;
         }
 
-        // ── Popup : survol / clic
+        // ── Popup: hover / click
         void OnClaudeMove()
         {
             lastIconMove = DateTime.Now;
@@ -2590,7 +2594,7 @@ namespace CoolTokenUsageRing
             var now = DateTime.Now;
             if (tickN % 4 == 0) { TrackForeground(); if (lang.Visible) UpdateLangIcon(false); }
             if ((now - lastSessions).TotalSeconds > 1.5) ReadSessions();
-            UpdateClaudeIcon(false); // ne redessine que si quelque chose a changé (ou image suivante de l'animation)
+            UpdateClaudeIcon(false); // only redraws if something changed (or for the next animation frame)
             if ((now - lastReal).TotalSeconds > 3 && ReadReal()) Refresh(true);
             if ((now - lastScan).TotalSeconds > 45) Refresh(false);
             if (!S.PromoteDone && tickN % 40 == 0 && (now - started).TotalSeconds > 2) Promote();
@@ -2613,11 +2617,11 @@ namespace CoolTokenUsageRing
                 {
                     popup.HideNow(); pinned = false;
                 }
-                if (tickN % 20 == 0) popup.Invalidate(); // compte à rebours
+                if (tickN % 20 == 0) popup.Invalidate(); // countdown
             }
         }
 
-        // ── Données
+        // ── Data
         public void Refresh(bool force)
         {
             if (scanning) { if (force) rescan = true; return; }
@@ -2657,7 +2661,7 @@ namespace CoolTokenUsageRing
         }
 
         // ── Actions
-        // Fenêtre de la session Claude Code (interactive) la plus récemment active, ou IntPtr.Zero
+        // Window of the most recently active (interactive) Claude Code session, or IntPtr.Zero
         public static IntPtr FindSessionWindow()
         {
             var found = new List<KeyValuePair<long, int>>();
@@ -2685,7 +2689,7 @@ namespace CoolTokenUsageRing
             return IntPtr.Zero;
         }
 
-        // Double-clic : premier plan si Claude Code tourne déjà, sinon nouvelle session
+        // Brings Claude Code to the front if it is already running, otherwise starts a new session
         public void OpenOrFocusClaude()
         {
             popup.HideNow(); pinned = false;
@@ -2713,25 +2717,25 @@ namespace CoolTokenUsageRing
                 }
                 else
                     Process.Start(new ProcessStartInfo("powershell.exe", psArgs) { UseShellExecute = true, WorkingDirectory = dir });
-                Log("Claude Code lancé (" + S.Terminal + ", " + dir + ")");
+                Log("Claude Code started (" + S.Terminal + ", " + dir + ")");
             }
             catch (Exception ex)
             {
-                Log("Échec du lancement : " + ex.Message + " → PowerShell");
+                Log("Launch failed: " + ex.Message + " → PowerShell");
                 try { Process.Start(new ProcessStartInfo("powershell.exe", psArgs) { UseShellExecute = true, WorkingDirectory = dir }); }
-                catch (Exception ex2) { Log("Échec PowerShell : " + ex2.Message); }
+                catch (Exception ex2) { Log("PowerShell failed: " + ex2.Message); }
             }
         }
 
-        // Retire les variables qu'une session Claude Code donne à ses enfants (sinon le nouveau Claude Code
-        // se croit lancé DANS une autre session), sauf si l'utilisateur les a définies lui-même.
+        // Removes the variables that a Claude Code session gives its children (otherwise the new Claude Code
+        // thinks it was started INSIDE another session), unless the user defined them.
         [DllImport("userenv.dll", SetLastError = true)] static extern bool CreateEnvironmentBlock(out IntPtr env, IntPtr token, bool inherit);
         [DllImport("userenv.dll")] static extern bool DestroyEnvironmentBlock(IntPtr env);
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr proc, uint access, out IntPtr token);
         [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
-        // Environnement « neuf » de l'utilisateur (celui qu'aurait un programme lancé depuis le bureau)
+        // "Fresh" user environment (the one a program started from the desktop would get)
         static Dictionary<string, string> FreshEnv()
         {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -2760,7 +2764,7 @@ namespace CoolTokenUsageRing
 
         public static void CleanEnv()
         {
-            // 1) Repartir de l'environnement neuf (retire NO_COLOR=1, GIT_EDITOR=true… du terminal d'outils de Claude)
+            // 1) Start from the fresh environment (removes NO_COLOR=1, GIT_EDITOR=true… from Claude's tool terminal)
             try
             {
                 var fresh = FreshEnv();
@@ -2772,7 +2776,7 @@ namespace CoolTokenUsageRing
                 }
             }
             catch { }
-            // 2) Par sécurité, retirer les variables de session Claude Code restantes
+            // 2) To be safe, remove any remaining Claude Code session variables
             try
             {
                 var user = Environment.GetEnvironmentVariables(EnvironmentVariableTarget.User);
@@ -2792,18 +2796,18 @@ namespace CoolTokenUsageRing
             try
             {
                 Directory.CreateDirectory(Settings.Dir);
-                File.AppendAllText(Path.Combine(Settings.Dir, "journal.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + msg + "\r\n", new UTF8Encoding(false));
+                File.AppendAllText(Path.Combine(Settings.Dir, "log.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + msg + "\r\n", new UTF8Encoding(false));
             }
             catch { }
         }
 
-        // Menu pour choisir le jour ou l'heure du reset hebdomadaire (voir /usage dans Claude Code)
+        // Menu to pick the day or time of the weekly reset (see /usage in Claude Code)
         public void PickWeekReset(bool day)
         {
             var m = new ContextMenuStrip { Renderer = new MenuRenderer(() => Theme), Font = new Font("Segoe UI", 9.5f), ShowImageMargin = false, ShowCheckMargin = true };
             if (day)
             {
-                string[] days = { "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche" };
+                string[] days = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
                 for (int i = 0; i < 7; i++)
                 {
                     int k = i;
@@ -2823,7 +2827,7 @@ namespace CoolTokenUsageRing
                     m.Items.Add(it);
                 }
                 m.Items.Add(new ToolStripSeparator());
-                var mm = new ToolStripMenuItem(min == 0 ? "Minutes : passer à :59" : "Minutes : passer à :00");
+                var mm = new ToolStripMenuItem(min == 0 ? "Minutes: switch to :59" : "Minutes: switch to :00");
                 mm.Click += (o, e) => { S.WeekMin = (S.WeekMin / 60) * 60 + (min == 0 ? 59 : 0); WeekChanged(); };
                 m.Items.Add(mm);
             }
@@ -2846,7 +2850,7 @@ namespace CoolTokenUsageRing
             dialogOpen = true;
             try
             {
-                using (var d = new FolderBrowserDialog { Description = "Dossier dans lequel Claude Code s'ouvre", SelectedPath = S.Folder, ShowNewFolderButton = true })
+                using (var d = new FolderBrowserDialog { Description = "Folder in which Claude Code opens", SelectedPath = S.Folder, ShowNewFolderButton = true })
                     if (d.ShowDialog(popup) == DialogResult.OK) { S.Folder = d.SelectedPath; S.Save(); }
             }
             finally { dialogOpen = false; pinned = true; popup.Invalidate(); }
@@ -2860,7 +2864,7 @@ namespace CoolTokenUsageRing
 
         public static void Open(string what) { try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true }); } catch { } }
 
-        // Cache/affiche l'indicateur de langue d'origine de Windows (« FRA FR »)
+        // Hides/shows the original Windows language indicator ("ENG US")
         public static void SetSysLangHidden(bool hide)
         {
             try
@@ -2872,7 +2876,7 @@ namespace CoolTokenUsageRing
             catch { }
         }
 
-        // Épingle l'icône Claude dans la barre et laisse celle de langue dans la flèche
+        // Pins the main icon to the taskbar and leaves the language icon in the overflow menu
         void Promote()
         {
             try
@@ -2911,8 +2915,8 @@ namespace CoolTokenUsageRing
 
     static class Program
     {
-        // Barre d'état de Claude Code : reçoit en JSON (stdin) les vraies limites (rate_limits) après chaque message.
-        // On garde ce JSON pour le bouton et on affiche une ligne courte dans Claude Code.
+        // Claude Code status line: receives the real limits (rate_limits) as JSON (stdin) after each message.
+        // The JSON is kept for the ring, and a short line is shown in Claude Code.
         static void StatusLine()
         {
             string json = "";
@@ -2931,14 +2935,14 @@ namespace CoolTokenUsageRing
                 }
                 double p5, p7; DateTime r5, r7;
                 bool ok5 = App.LiveWindow(json, "five_hour", out p5, out r5), ok7 = App.LiveWindow(json, "seven_day", out p7, out r7);
-                if (ok5) line += "5 h : " + Math.Round(p5) + " % (reset " + r5.AddSeconds(-1).ToString("HH:mm") + ")";
-                if (ok7) line += (line.Length > 0 ? "  ·  " : "") + "semaine : " + Math.Round(p7) + " %";
+                if (ok5) line += "5 h: " + Math.Round(p5) + "% (resets " + r5.AddSeconds(-1).ToString("HH:mm") + ")";
+                if (ok7) line += (line.Length > 0 ? "  ·  " : "") + "week: " + Math.Round(p7) + "%";
                 var m = Regex.Match(json, "\"display_name\"\\s*:\\s*\"([^\"]+)\"");
                 if (m.Success) line = m.Groups[1].Value + (line.Length > 0 ? "  ·  " + line : "");
             }
             catch { }
-            // Calée à droite de sa ligne (impossible de la mettre sur la ligne « auto mode on » : Claude Code lui réserve sa propre ligne).
-            // Le code ANSI de tête empêche Claude Code de supprimer les espaces ; 4 colonnes de marge pour éviter le « … ».
+            // Right-aligned on its line (it cannot go on the "auto mode on" line: Claude Code gives it a line of its own).
+            // The leading ANSI code stops Claude Code from trimming the spaces; 4 columns of margin avoid the "…".
             int cols;
             if (line.Length > 0 && int.TryParse(Environment.GetEnvironmentVariable("COLUMNS"), out cols) && cols - 4 - line.Length > 0)
                 line = "\u001b[0m" + new string(' ', cols - 4 - line.Length) + line;
@@ -2950,7 +2954,7 @@ namespace CoolTokenUsageRing
             catch { }
         }
 
-        // Test : capture d'une zone de l'écran en PNG, taille réelle et zoom ×4 (pixels nets)
+        // Test: PNG capture of a screen area, actual size and ×4 zoom (sharp pixels)
         static void SaveShot(Rectangle r, string basePath)
         {
             using (var bmp = new Bitmap(r.Width, r.Height))
@@ -2974,42 +2978,42 @@ namespace CoolTokenUsageRing
         {
             if (args.Length >= 1 && args[0] == "--statusline") { StatusLine(); return; }
             App.CleanEnv();
-            if (args.Length >= 2 && args[0] == "--env") // test : environnement transmis à Claude Code
+            if (args.Length >= 2 && args[0] == "--env") // test: environment passed to Claude Code
             {
                 var sb = new StringBuilder();
                 foreach (System.Collections.DictionaryEntry kv in Environment.GetEnvironmentVariables()) sb.AppendLine((string)kv.Key);
                 File.WriteAllText(args[1], sb.ToString());
                 return;
             }
-            if (args.Length >= 1 && args[0] == "--lancer") { new App(true).LaunchClaude(); return; } // test du double-clic
-            if (args.Length >= 2 && args[0] == "--trouver") // test : quelle fenêtre serait mise au premier plan
+            if (args.Length >= 1 && args[0] == "--launch") { new App(true).LaunchClaude(); return; } // test of the double-click
+            if (args.Length >= 2 && args[0] == "--find") // test: which window would be brought to the front
             {
                 try { Native.SetProcessDPIAware(); } catch { }
                 var h = App.FindSessionWindow();
-                File.WriteAllText(args[1], h == IntPtr.Zero ? "aucune" : h + " | " + Native.ClassOf(h) + " | " + Native.TitleOf(h));
+                File.WriteAllText(args[1], h == IntPtr.Zero ? "none" : h + " | " + Native.ClassOf(h) + " | " + Native.TitleOf(h));
                 return;
             }
-            if (args.Length >= 2 && args[0] == "--montrer") // test : vrai popup à l'écran (verre + flou), capture PNG puis sortie
+            if (args.Length >= 2 && args[0] == "--show") // test: real popup on screen (glass + blur), PNG capture, then exit
             {
                 try { if (!Native.SetProcessDpiAwarenessContext(new IntPtr(-2))) Native.SetProcessDPIAware(); } catch { }
                 Application.EnableVisualStyles();
-                Application.ThreadException += (o, e) => { File.WriteAllText(args[1] + ".erreur.txt", e.Exception.ToString()); Application.ExitThread(); };
+                Application.ThreadException += (o, e) => { File.WriteAllText(args[1] + ".error.txt", e.Exception.ToString()); Application.ExitThread(); };
                 var app = new App(true);
                 Popup.FrameLog = true;
                 if (args.Length >= 3) { int gl; if (int.TryParse(args[2], out gl)) app.S.Glass = gl; }                var p = app.PreviewPopup;
                 var wa = Screen.PrimaryScreen.WorkingArea;
-                // Fond coloré derrière le popup, pour voir la transparence et le flou
-                var fond = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true, StartPosition = FormStartPosition.Manual };
-                fond.Bounds = new Rectangle(wa.Right - 900, wa.Bottom - 1100, 900, 1100);
-                fond.Paint += (o, e) =>
+                // Colored background behind the popup, to see the transparency and the blur
+                var bg = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true, StartPosition = FormStartPosition.Manual };
+                bg.Bounds = new Rectangle(wa.Right - 900, wa.Bottom - 1100, 900, 1100);
+                bg.Paint += (o, e) =>
                 {
-                    var r0 = fond.ClientRectangle;
+                    var r0 = bg.ClientRectangle;
                     using (var b = new LinearGradientBrush(r0, Color.FromArgb(40, 90, 200), Color.FromArgb(230, 80, 60), 45f)) e.Graphics.FillRectangle(b, r0);
                     using (var b = new SolidBrush(Color.FromArgb(250, 220, 60))) e.Graphics.FillEllipse(b, 380, 120, 420, 420);
                     using (var b = new SolidBrush(Color.FromArgb(40, 200, 120))) e.Graphics.FillRectangle(b, 0, 650, 900, 160);
-                    using (var f = new Font("Segoe UI", 60, FontStyle.Bold)) e.Graphics.DrawString("FOND TEST", f, Brushes.White, 60, 860);
+                    using (var f = new Font("Segoe UI", 60, FontStyle.Bold)) e.Graphics.DrawString("TEST", f, Brushes.White, 60, 860);
                 };
-                fond.Show(); Application.DoEvents();
+                bg.Show(); Application.DoEvents();
                 p.ShowAt(new Rectangle(wa.Right - 320, wa.Bottom, 24, 24));
                 if (args.Length >= 4) { p.Page = args[3]; p.Invalidate(); }
                 var t = new System.Windows.Forms.Timer { Interval = 1500 };
@@ -3025,22 +3029,22 @@ namespace CoolTokenUsageRing
                             bmp.Save(args[1]);
                         }
                     }
-                    catch (Exception ex) { File.WriteAllText(args[1] + ".erreur.txt", ex.ToString()); }
+                    catch (Exception ex) { File.WriteAllText(args[1] + ".error.txt", ex.ToString()); }
                     Application.ExitThread();
                 };
                 t.Start();
                 Application.Run();
                 return;
             }
-            if (args.Length >= 2 && args[0] == "--horloge") // test : horloge posée sur la vraie, captures avant/après (×1 et ×4) puis sortie
+            if (args.Length >= 2 && args[0] == "--clock") // test: clock laid over the real one, before/after captures (×1 and ×4), then exit
             {
                 try { if (!Native.SetProcessDpiAwarenessContext(new IntPtr(-2))) Native.SetProcessDPIAware(); } catch { }
                 Application.EnableVisualStyles();
                 string dir = args[1]; Directory.CreateDirectory(dir);
-                bool hover = args.Length >= 3 && args[2] == "survol"; // déplace la souris sur l'horloge (puis la remet)
+                bool hover = args.Length >= 3 && args[2] == "hover"; // moves the mouse over the clock (then puts it back)
                 var scr = Screen.PrimaryScreen;
                 var zone = new Rectangle(scr.Bounds.Right - 420, scr.WorkingArea.Bottom, 420, scr.Bounds.Bottom - scr.WorkingArea.Bottom);
-                SaveShot(zone, Path.Combine(dir, "avant"));
+                SaveShot(zone, Path.Combine(dir, "before"));
                 var c = new TaskbarClock(); c.Start();
                 var keep = Cursor.Position; bool moved = false; var since = Stopwatch.StartNew();
                 var t = new System.Windows.Forms.Timer { Interval = 2500 };
@@ -3053,12 +3057,12 @@ namespace CoolTokenUsageRing
                         t.Interval = 900; return;
                     }
                     t.Stop();
-                    SaveShot(zone, Path.Combine(dir, hover ? "survol" : "apres"));
+                    SaveShot(zone, Path.Combine(dir, hover ? "hover" : "after"));
                     double sec = since.Elapsed.TotalSeconds;
-                    File.WriteAllText(Path.Combine(dir, "horloge.txt"), "visible=" + c.Visible + " rect=" + c.Bounds + " images=" + c.Frames +
-                        " images/s=" + (c.Frames / sec).ToString("0.0") + " ms/image=" + (c.Frames > 0 ? (c.FrameMs / c.Frames).ToString("0.000") : "-") +
-                        " | captures " + c.Caps + " | avant " + (c.PreMs / Math.Max(1, c.Frames)).ToString("0.000") + " capture " +(c.CapMs / Math.Max(1, c.Frames)).ToString("0.000") +
-                        " dessin " + (c.DrawMs / Math.Max(1, c.Frames)).ToString("0.000") + " envoi " + (c.PushMs / Math.Max(1, c.Frames)).ToString("0.000"));
+                    File.WriteAllText(Path.Combine(dir, "clock.txt"), "visible=" + c.Visible + " rect=" + c.Bounds + " frames=" + c.Frames +
+                        " frames/s=" + (c.Frames / sec).ToString("0.0") + " ms/frame=" + (c.Frames > 0 ? (c.FrameMs / c.Frames).ToString("0.000") : "-") +
+                        " | captures " + c.Caps + " | before " + (c.PreMs / Math.Max(1, c.Frames)).ToString("0.000") + " capture " +(c.CapMs / Math.Max(1, c.Frames)).ToString("0.000") +
+                        " drawing " + (c.DrawMs / Math.Max(1, c.Frames)).ToString("0.000") + " push " + (c.PushMs / Math.Max(1, c.Frames)).ToString("0.000"));
                     if (moved) Cursor.Position = keep;
                     c.Stop(); Application.ExitThread();
                 };
@@ -3066,7 +3070,7 @@ namespace CoolTokenUsageRing
                 Application.Run();
                 return;
             }
-            if (args.Length >= 2 && args[0] == "--apercu")
+            if (args.Length >= 2 && args[0] == "--preview")
             {
                 try { Native.SetProcessDPIAware(); } catch { }
                 var app = new App(true, args.Length >= 3 && args[2] == "demo");
@@ -3080,7 +3084,7 @@ namespace CoolTokenUsageRing
                 for (int t = 0; t < 3; t++)
                 {
                     app.S.StatsTab = t;
-                    app.PreviewPopup.RenderTo(Path.Combine(args[1], "onglet_" + t + ".png"), 1.75f, "usage");
+                    app.PreviewPopup.RenderTo(Path.Combine(args[1], "tab_" + t + ".png"), 1.75f, "usage");
                 }
                 app.S.StatsTab = keepTab;
                 int[] rems = { app.Remaining5h(), 10, 60, 90 };
@@ -3092,7 +3096,7 @@ namespace CoolTokenUsageRing
                         int[] states = { 2, 1, 0, 2 };
                         for (int i = 0; i < 4; i++) using (var ic = app.MakeClaudeIcon(28, rems[i], states[i], 30, false)) g.DrawImage(ic, i * 80 + 12, 12, 56, 56);
                     }
-                    strip.Save(Path.Combine(args[1], "icone.png"));
+                    strip.Save(Path.Combine(args[1], "icon.png"));
                 }
                 app.PreviewPopup.RenderTo(Path.Combine(args[1], "settings.png"), 1.75f, "settings");
                 int keepGlass = app.S.Glass; app.S.Glass = 3;
@@ -3108,8 +3112,8 @@ namespace CoolTokenUsageRing
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var s = Settings.Load();
-                if (!File.Exists(Path.Combine(Settings.Dir, "reglages.ini")))
-                    s.Save(); // premier lancement : rien d'autre n'est modifié dans Windows
+                if (!File.Exists(Path.Combine(Settings.Dir, "settings.ini")))
+                    s.Save(); // first launch: no Windows setting is changed here
                 Application.Run(new App());
             }
         }

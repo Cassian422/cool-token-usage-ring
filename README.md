@@ -4,8 +4,6 @@ A Windows 11 tray icon that shows how much of your Claude Code limits you have u
 
 ![The popup, with made-up numbers](docs/popup.png)
 
-The interface is in French only for now.
-
 ## Features
 
 - **Ring icon**: green, then orange from 50 %, then red from 80 %. The center spins while Claude Code is working.
@@ -41,7 +39,7 @@ The percentages are only as fresh as the last time Claude Code saved them; the p
 
 ## Uninstall
 
-Turn off "Démarrer avec Windows" and "Cacher « FRA » de la barre" in the settings if you turned them on, quit from the right-click menu, then delete the program and `%APPDATA%\CoolTokenUsageRing`.
+Turn off "Start with Windows" and "Hide Windows language icon" in the settings if you turned them on, quit from the right-click menu, then delete the program and `%APPDATA%\CoolTokenUsageRing`.
 
 ## License
 
